@@ -30,7 +30,7 @@ assert_output_contains() {
 }
 
 PROJECT="${TEST_DIR}/project"
-mkdir -p "${PROJECT}" "${TEST_DIR}/home/.copilot"
+mkdir -p "${PROJECT}" "${TEST_DIR}/home/.copilot" "${TEST_DIR}/home/.agents/skills"
 printf '%s\n' '[user]' > "${TEST_DIR}/home/.gitconfig"
 printf '%s\n' '{}' > "${TEST_DIR}/home/.copilot/config.json"
 printf '%s\n' 'instructions' > "${TEST_DIR}/home/.copilot/copilot-instructions.md"
@@ -137,15 +137,26 @@ HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" \
 home_volume_line="$(grep -nE ':/home/copilot:z$' "${CAPTURE}" | head -n1 | cut -d: -f1)"
 config_line="$(grep -nFx "${TEST_DIR}/home/.copilot/config.json:/home/copilot/.copilot-config-seed.json:ro" "${CAPTURE}" | cut -d: -f1)"
 instructions_line="$(grep -nFx "${TEST_DIR}/home/.copilot/copilot-instructions.md:/home/copilot/.copilot/copilot-instructions.md:ro" "${CAPTURE}" | cut -d: -f1)"
+skills_line="$(grep -nFx "${TEST_DIR}/home/.agents/skills:/home/copilot/.agents/skills:ro" "${CAPTURE}" | cut -d: -f1)"
 
 [ -n "${home_volume_line}" ] || fail "state volume was not passed with shared SELinux relabeling (:z)"
 [ -n "${config_line}" ] || fail "read-only Copilot config seed mount was not passed"
 [ -n "${instructions_line}" ] || fail "read-only instructions mount was not passed"
+[ -n "${skills_line}" ] || fail "read-only skills mount was not passed"
 [ "${home_volume_line}" -lt "${config_line}" ] ||
     fail "state volume must precede the Copilot config mount"
 [ "${home_volume_line}" -lt "${instructions_line}" ] ||
     fail "state volume must precede the instructions mount"
+[ "${home_volume_line}" -lt "${skills_line}" ] ||
+    fail "state volume must precede the skills mount"
 pass "state volume precedes nested read-only mounts"
+
+mkdir -p "${TEST_DIR}/home-without-skills"
+HOME="${TEST_DIR}/home-without-skills" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" \
+    PATH="${FAKE_BIN}:${PATH}" "${LAUNCHER}" -m "${PROJECT}" >/dev/null 2>&1
+! grep -Fq ":/home/copilot/.agents/skills:" "${CAPTURE}" ||
+    fail "skills mount was passed when the host directory is missing"
+pass "missing host skills directory is not mounted"
 
 grep -q '^start id-copilot-container-' "${INITIAL_ENGINE_CALLS}" ||
     fail "created container was not started"

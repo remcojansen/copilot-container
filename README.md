@@ -83,8 +83,8 @@ build`.
 5. If `~/.copilot/config.json` exists on the host, seeds the config into the
    container on the first run with a given state volume.
 6. If `~/.copilot/copilot-instructions.md` exists on the host, bind-mounts it
-   read-only into the container (see [Copilot config and instructions](#copilot-config-and-instructions)
-   below).
+   read-only into the container. Host `~/.agents/skills` is also mounted
+   read-only when present (see [Copilot config and instructions](#copilot-config-and-instructions) below).
 7. Passes `GH_TOKEN`/`GITHUB_TOKEN` from your host shell into the remote
    `copilot` invocation for that run only (nothing is written to the image
    or the persistent volume). Falls back to `gh auth token` if `GH_TOKEN`
@@ -272,6 +272,11 @@ too (no fallback).
 `copilot-instructions.md` is bind-mounted read-only at the same relative
 path — it's not written to by the CLI, so edit it on the host if you want
 to change it.
+
+If the host has a `~/.agents/skills` directory, it is bind-mounted read-only
+at the same path in the container. This hides any skills stored at that path
+in the container's state volume. The bundled Hunk skill remains separate in
+`~/.copilot/skills`.
 
 `config.json` is different: the CLI writes to it at runtime (e.g. to
 remember per-directory trust approvals), so it can't simply be bind-mounted
