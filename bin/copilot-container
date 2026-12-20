@@ -429,6 +429,9 @@ fi
 if [ -f "${HOME}/.copilot/copilot-instructions.md" ]; then
     COPILOT_FLAGS+=(-v "${HOME}/.copilot/copilot-instructions.md:/home/copilot/.copilot/copilot-instructions.md:ro")
 fi
+if [ -d "${HOME}/.agents/skills" ]; then
+    COPILOT_FLAGS+=(-v "${HOME}/.agents/skills:/home/copilot/.agents/skills:ro")
+fi
 
 # --- Assemble run flags ------------------------------------------------
 volume_hash="$(printf '%s' "${VOLUME_NAME}" | shasum -a 256 2>/dev/null | cut -d' ' -f1 || \
