@@ -21,10 +21,10 @@
 FROM ubuntu:24.04@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254
 
 # ---- Pinned tool versions ----------------------------------------------
-ARG COPILOT_CLI_VERSION=1.0.124
+ARG COPILOT_CLI_VERSION=1.0.129
 ARG OPENCODE_VERSION=2.6.6
-ARG HUNK_VERSION=0.25.0
-ARG MADO_VERSION=0.3.2
+ARG HUNK_VERSION=0.26.0
+ARG MADO_VERSION=0.4.0
 ARG ASDF_VERSION=0.20.2
 
 # Extra Ubuntu apt packages to install (see README's "Adding custom apt
