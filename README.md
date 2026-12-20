@@ -178,6 +178,29 @@ launchers or outside the launcher are not covered by this protection.
 The persistent home volume uses `:z` shared SELinux labeling so its files
 remain accessible on SELinux hosts.
 
+### Concurrent sessions via git worktrees
+
+Each run's state volume and container name are derived from the primary
+mount's host path, so separate `git worktree` checkouts of the same
+repository get separate volumes and containers automatically — no flags
+needed. This is the supported way to run multiple agent sessions on the
+same repository at once, including from a terminal multiplexer (e.g. one
+pane per worktree):
+
+```sh
+git worktree add ../myrepo-feature-a feature-a
+git worktree add ../myrepo-feature-b feature-b
+
+# In separate panes/terminals:
+(cd ../myrepo-feature-a && copilot-container)
+(cd ../myrepo-feature-b && copilot-container)
+```
+
+Each session gets its own container, SSH bridge, and `~/.asdf`/Copilot
+state; nothing is shared between them. Use `--state-volume` to opt back
+into a shared volume if you want worktrees to reuse the same persisted
+tool installs and Copilot config.
+
 ### Read-only project mounts
 
 Use `--mount-ro` for projects that should not be modified:
