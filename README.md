@@ -1,7 +1,7 @@
 # copilot-container
 
-Run [GitHub Copilot CLI](https://github.com/github/copilot-cli) or
-[OpenCode](https://opencode.ai/) inside a container, smoothly. This project
+Run [OpenCode](https://opencode.ai/) or
+[GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a container, smoothly. This project
 provides a container image with both agent CLIs, common utilities, and asdf
 for installing project-specific tools. The launcher mounts your project(s)
 and forwards your preferred agent CLI flags. It also supports personal
@@ -10,7 +10,7 @@ agent instructions and integration with [Hunk](https://hunk.dev/)
 
 ## Features
 
-- 🤖 **Model-independent** — run either GitHub Copilot CLI or OpenCode in the
+- 🤖 **Model-independent** — run either OpenCode or GitHub Copilot CLI in the
   same container image; pick per run with `--agent` (default: `opencode`)
 - 🛡️ **Contained execution** — the agent runs in a container with access to
   the directories and integrations you provide
@@ -558,12 +558,6 @@ to use the entrypoint diagnostics and keep-alive behavior.
 - **Keyring/keychain forwarding** is missing. Agent authentication requires
   an authenticated github-cli session on the host or storing the token in plain
   text on the attached volume inside the container.
-- **OpenCode support is new and less tested** than the Copilot CLI path.
-  It's also now the **default agent** (`--agent opencode`); pass
-  `--agent copilot` or set `COPILOT_CONTAINER_AGENT=copilot` to keep prior
-  behavior.
-- **Docker support has NOT been tested.** Everything has been built/run with
-  Podman on macOS/arm64 and Linux so far.
 - **Windows is not a supported host platform.**
 
 ## Licensing
