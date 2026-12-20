@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # copilot-container image: Ubuntu-based dev environment with GitHub Copilot
-# CLI, a common toolchain (unix utils/git/gh/glab/mado) and asdf (for
+# CLI and OpenCode (either can be selected at runtime via --agent), a
+# common toolchain (unix utils/git/gh/glab/mado) and asdf (for
 # per-project language/tool provisioning) preinstalled, plus the Hunk CLI
 # client.
 #
@@ -11,8 +12,9 @@
 # Build (Docker):
 #   docker build -t copilot-container .
 #
-# Bump the pinned Copilot CLI version:
+# Bump the pinned Copilot CLI or OpenCode version:
 #   podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t copilot-container .
+#   podman build --build-arg OPENCODE_VERSION=X.Y.Z -t copilot-container .
 #
 # See README's "Adding custom apt packages" section for EXTRA_APT_PACKAGES.
 
@@ -20,6 +22,7 @@ FROM ubuntu:24.04@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca0
 
 # ---- Pinned tool versions ----------------------------------------------
 ARG COPILOT_CLI_VERSION=1.0.124
+ARG OPENCODE_VERSION=2.6.6
 ARG HUNK_VERSION=0.25.0
 ARG MADO_VERSION=0.3.2
 ARG ASDF_VERSION=0.20.2
@@ -74,8 +77,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \
-        amd64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\n' x64 x64 x86_64 ;; \
-        arm64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\n' arm64 arm64 arm64 ;; \
+        amd64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\nOPENCODE_ARCH=%s\n' x64 x64 x86_64 x64 ;; \
+        arm64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\nOPENCODE_ARCH=%s\n' arm64 arm64 arm64 arm64 ;; \
         *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
     esac > /etc/copilot-container-arch.env
 
@@ -106,6 +109,19 @@ RUN set -eux; \
     grep " copilot-linux-${COPILOT_ARCH}.tar.gz\$" SHA256SUMS.txt | sha256sum -c -; \
     tar -xzf "copilot-linux-${COPILOT_ARCH}.tar.gz"; \
     install -m 0755 copilot /usr/local/bin/copilot; \
+    cd /; rm -rf "${workdir}"
+
+# ---- OpenCode (pinned) - no apt package upstream, so verify the release
+#      tarball against its published SHA256SUMS. -------------------------
+RUN set -eux; \
+    . /etc/copilot-container-arch.env; \
+    workdir="$(mktemp -d)"; \
+    cd "${workdir}"; \
+    curl -fsSL -O "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${OPENCODE_ARCH}.tar.gz"; \
+    curl -fsSL -O "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/SHA256SUMS"; \
+    grep " opencode-linux-${OPENCODE_ARCH}.tar.gz\$" SHA256SUMS | sha256sum -c -; \
+    tar -xzf "opencode-linux-${OPENCODE_ARCH}.tar.gz"; \
+    install -m 0755 opencode /usr/local/bin/opencode; \
     cd /; rm -rf "${workdir}"
 
 # ---- mado (markdownlint-compatible Rust linter) - no apt package

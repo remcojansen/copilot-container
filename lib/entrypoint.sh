@@ -91,6 +91,18 @@ if [ -f "${CONFIG_SEED}" ] && [ ! -f "${RUNTIME_HOME}/.copilot/config.json" ]; t
     cp "${CONFIG_SEED}" "${RUNTIME_HOME}/.copilot/config.json"
 fi
 
+# --- Seed the writable OpenCode config from the read-only host mount ----
+# Same reasoning as the Copilot config.json seed above: OpenCode writes to
+# opencode.json(c) at runtime, so it's seeded into the volume on first run
+# rather than bind-mounted read-only directly.
+OPENCODE_CONFIG_SEED="${RUNTIME_HOME}/.opencode-config-seed.json"
+if [ -f "${OPENCODE_CONFIG_SEED}" ] && \
+   [ ! -f "${RUNTIME_HOME}/.config/opencode/opencode.json" ] && \
+   [ ! -f "${RUNTIME_HOME}/.config/opencode/opencode.jsonc" ]; then
+    mkdir -p "${RUNTIME_HOME}/.config/opencode"
+    cp "${OPENCODE_CONFIG_SEED}" "${RUNTIME_HOME}/.config/opencode/opencode.json"
+fi
+
 debug_log "aligning ownership under ${RUNTIME_HOME} (including installed asdf tools)"
 /usr/local/bin/copilot-container-align-home-ownership "${RUNTIME_HOME}" "${HOST_UID}" "${HOST_GID}"
 debug_log "ownership alignment complete; configuring SSH"

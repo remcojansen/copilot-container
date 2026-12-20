@@ -50,6 +50,14 @@ assert_output_contains "--engine must be podman or docker" \
     "${LAUNCHER}" --engine invalid -m "${TEST_DIR}"
 pass "invalid engines are rejected"
 
+assert_output_contains "--agent must be copilot or opencode" \
+    "${LAUNCHER}" --agent invalid -m "${TEST_DIR}"
+pass "invalid --agent values are rejected"
+
+assert_output_contains "COPILOT_CONTAINER_AGENT must be copilot or opencode" \
+    env COPILOT_CONTAINER_AGENT=invalid "${LAUNCHER}" -m "${TEST_DIR}"
+pass "invalid COPILOT_CONTAINER_AGENT values are rejected"
+
 assert_output_contains "GPG agent socket not found" \
     env HOME="${TEST_DIR}/home" GNUPGHOME="${TEST_DIR}/home/.gnupg" "${LAUNCHER}" -m "${TEST_DIR}" --gpg-agent
 pass "--gpg-agent fails when GPG agent socket is missing"
@@ -132,7 +140,7 @@ pass "--hunk-agent fails when host Hunk runtime state is missing"
 INITIAL_ENGINE_CALLS="${TEST_DIR}/initial-engine-calls"
 HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" \
     ENGINE_CALLS="${INITIAL_ENGINE_CALLS}" PATH="${FAKE_BIN}:${PATH}" \
-    "${LAUNCHER}" -m "${PROJECT}" >/dev/null
+    "${LAUNCHER}" -m "${PROJECT}" --agent copilot >/dev/null
 
 home_volume_line="$(grep -nE ':/home/copilot:z$' "${CAPTURE}" | head -n1 | cut -d: -f1)"
 config_line="$(grep -nFx "${TEST_DIR}/home/.copilot/config.json:/home/copilot/.copilot-config-seed.json:ro" "${CAPTURE}" | cut -d: -f1)"
@@ -153,7 +161,7 @@ pass "state volume precedes nested read-only mounts"
 
 mkdir -p "${TEST_DIR}/home-without-skills"
 HOME="${TEST_DIR}/home-without-skills" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" \
-    PATH="${FAKE_BIN}:${PATH}" "${LAUNCHER}" -m "${PROJECT}" >/dev/null 2>&1
+    PATH="${FAKE_BIN}:${PATH}" "${LAUNCHER}" -m "${PROJECT}" --agent copilot >/dev/null 2>&1
 ! grep -Fq ":/home/copilot/.agents/skills:" "${CAPTURE}" ||
     fail "skills mount was passed when the host directory is missing"
 pass "missing host skills directory is not mounted"
@@ -174,6 +182,23 @@ pass "launcher always connects in over ssh to run copilot"
 
 rm -f "${SSH_CAPTURE}" "${CAPTURE}"
 
+mkdir -p "${TEST_DIR}/home/.config/opencode"
+printf '%s\n' '{}' > "${TEST_DIR}/home/.config/opencode/opencode.json"
+printf '%s\n' 'opencode instructions' > "${TEST_DIR}/home/.config/opencode/AGENTS.md"
+HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" PATH="${FAKE_BIN}:${PATH}" \
+    "${LAUNCHER}" -m "${PROJECT}" >/dev/null
+
+grep -Fq "exec opencode" "${SSH_CAPTURE}" || fail "default agent did not exec opencode"
+grep -Fxq "${TEST_DIR}/home/.config/opencode/opencode.json:/home/copilot/.opencode-config-seed.json:ro" "${CAPTURE}" ||
+    fail "read-only OpenCode config seed mount was not passed"
+grep -Fxq "${TEST_DIR}/home/.config/opencode/AGENTS.md:/home/copilot/.config/opencode/AGENTS.md:ro" "${CAPTURE}" ||
+    fail "read-only OpenCode AGENTS.md mount was not passed"
+! grep -Fq "copilot-config-seed" "${CAPTURE}" ||
+    fail "Copilot config seed mount was passed while running opencode"
+pass "default agent is opencode, with its own config/instructions mounts"
+
+rm -f "${SSH_CAPTURE}" "${CAPTURE}"
+
 SUMMARY="${TEST_DIR}/startup-summary"
 SECOND_PROJECT="${TEST_DIR}/second-project"
 mkdir -p "${SECOND_PROJECT}"
@@ -183,7 +208,7 @@ env HOME="${TEST_DIR}/home" GH_TOKEN="test-secret-token" CAPTURE="${CAPTURE}" \
     -- --model test-secret-argument >/dev/null 2>"${SUMMARY}"
 
 for expected in \
-    "Engine: podman" "Image: copilot-container" "Working directory: ${PROJECT}" \
+    "Engine: podman" "Image: copilot-container" "Agent: opencode" "Working directory: ${PROJECT}" \
     "State volume: copilot-container_" "${PROJECT} -> ${PROJECT}" \
     "${SECOND_PROJECT} -> /workspace/other" \
     "${TEST_DIR}/home/.gitconfig:/home/copilot/.gitconfig:ro" \
@@ -245,7 +270,7 @@ if command -v script >/dev/null 2>&1 && script --version 2>/dev/null | grep -q '
         script -q -e -c "${tty_cmd}" /dev/null)"
     [[ "${tty_output}" == *$'\033[36m'* && "${tty_output}" == *$'\033[0m'* ]] ||
         fail "terminal startup summary did not enable and reset color"
-    [[ "${tty_output}" == *"Press Enter to start Copilot"* ]] ||
+    [[ "${tty_output}" == *"Press Enter to start opencode"* ]] ||
         fail "interactive startup did not prompt to continue"
     no_color_output="$(printf 'x\n' | env HOME="${TEST_DIR}/home" TERM=xterm NO_COLOR=1 CAPTURE="${CAPTURE}" \
         SSH_CAPTURE="${SSH_CAPTURE}" PATH="${FAKE_BIN}:${PATH}" \
@@ -268,10 +293,10 @@ if command -v script >/dev/null 2>&1 && script --version 2>/dev/null | grep -q '
         script -q -f -e -c "${tty_cmd}" /dev/null < "${tty_input}" > "${tty_log}" 2>&1 &
     tty_pid=$!
     for _ in $(seq 1 100); do
-        grep -Fq "Press Enter to start Copilot" "${tty_log}" && break
+        grep -Fq "Press Enter to start opencode" "${tty_log}" && break
         sleep 0.05
     done
-    if ! grep -Fq "Press Enter to start Copilot" "${tty_log}" ||
+    if ! grep -Fq "Press Enter to start opencode" "${tty_log}" ||
         grep -q '^create ' "${tty_engine_calls}"; then
         kill "${tty_pid}" 2>/dev/null || true
         wait "${tty_pid}" 2>/dev/null || true
@@ -539,7 +564,7 @@ if command -v script >/dev/null 2>&1 && script --version 2>/dev/null | grep -q '
         < "${tty_input}" > "${tty_log}" 2>&1 &
     tty_pid=$!
     for _ in $(seq 1 100); do
-        grep -Fq "Press Enter to start Copilot" "${tty_log}" && break
+        grep -Fq "Press Enter to start opencode" "${tty_log}" && break
         sleep 0.05
     done
     printf 'x\n' >&9
