@@ -1,4 +1,4 @@
-IMAGE      ?= copilot-container
+IMAGE      ?= jailr
 PREFIX     ?= /usr/local
 BINDIR     := $(PREFIX)/bin
 ENGINE     ?= $(shell if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; fi)
@@ -25,7 +25,7 @@ validate-engine:
 help:
 	@echo "Targets:"
 	@echo "  build     Build the container image ($(IMAGE)) with $(ENGINE)"
-	@echo "  install   Copy bin/copilot-container into $(BINDIR)"
+	@echo "  install   Copy bin/jailr into $(BINDIR)"
 	@echo "  uninstall Remove it from $(BINDIR)"
 	@echo "  clean     Remove the built image"
 	@echo ""
@@ -38,11 +38,11 @@ build: validate-engine
 
 install:
 	$(SUDO) install -d "$(BINDIR)"
-	$(SUDO) install -m 0755 bin/copilot-container "$(BINDIR)/copilot-container"
-	@echo "Installed: $(BINDIR)/copilot-container"
+	$(SUDO) install -m 0755 bin/jailr "$(BINDIR)/jailr"
+	@echo "Installed: $(BINDIR)/jailr"
 
 uninstall:
-	$(SUDO) rm -f "$(BINDIR)/copilot-container"
+	$(SUDO) rm -f "$(BINDIR)/jailr"
 
 clean: validate-engine
 	$(ENGINE) image rm $(IMAGE)

@@ -42,8 +42,8 @@ find "${runtime_home}" -xdev "${prune_mounts[@]}" \
     ! -path "${runtime_home}/.gnupg/*" \
     ! -path "${runtime_home}/.ssh" \
     ! -path "${runtime_home}/.ssh/*" \
-    ! -path "${runtime_home}/.copilot-container-bridge" \
-    ! -path "${runtime_home}/.copilot-container-bridge/*" \
+    ! -path "${runtime_home}/.jailr-bridge" \
+    ! -path "${runtime_home}/.jailr-bridge/*" \
     ! -path "${runtime_home}/.hunk" \
     ! -path "${runtime_home}/.hunk/*" \
     -exec chown -h "${host_uid}:${host_gid}" {} +

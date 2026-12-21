@@ -1,20 +1,20 @@
 # syntax=docker/dockerfile:1
 #
-# copilot-container image: Ubuntu-based dev environment with GitHub Copilot
+# jailr image: Ubuntu-based dev environment with GitHub Copilot
 # CLI and OpenCode (either can be selected at runtime via --agent), a
 # common toolchain (unix utils/git/gh/glab/mado) and asdf (for
 # per-project language/tool provisioning) preinstalled, plus the Hunk CLI
 # client.
 #
 # Build (Podman, preferred):
-#   podman build -t copilot-container .
+#   podman build -t jailr .
 #
 # Build (Docker):
-#   docker build -t copilot-container .
+#   docker build -t jailr .
 #
 # Bump the pinned Copilot CLI or OpenCode version:
-#   podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t copilot-container .
-#   podman build --build-arg OPENCODE_VERSION=X.Y.Z -t copilot-container .
+#   podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t jailr .
+#   podman build --build-arg OPENCODE_VERSION=X.Y.Z -t jailr .
 #
 # See README's "Adding custom apt packages" section for EXTRA_APT_PACKAGES.
 
@@ -80,13 +80,13 @@ RUN set -eux; \
         amd64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\nOPENCODE_ARCH=%s\n' x64 x64 x86_64 x64 ;; \
         arm64) printf 'HUNK_ARCH=%s\nCOPILOT_ARCH=%s\nMADO_ARCH=%s\nOPENCODE_ARCH=%s\n' arm64 arm64 arm64 arm64 ;; \
         *) echo "unsupported arch: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac > /etc/copilot-container-arch.env
+    esac > /etc/jailr-arch.env
 
 # ---- Hunk CLI client (talks to the host's Hunk loopback daemon only; the
 #      Hunk TUI itself always runs on the host) - no apt package upstream,
 #      so verify the release tarball against its published SHA256SUMS. ----
 RUN set -eux; \
-    . /etc/copilot-container-arch.env; \
+    . /etc/jailr-arch.env; \
     workdir="$(mktemp -d)"; \
     cd "${workdir}"; \
     curl -fsSL -O "https://github.com/modem-dev/hunk/releases/download/v${HUNK_VERSION}/hunkdiff-linux-${HUNK_ARCH}.tar.gz"; \
@@ -101,7 +101,7 @@ RUN set -eux; \
 # ---- Copilot CLI (pinned) - no apt package upstream, so verify the
 #      release tarball against its published SHA256SUMS.txt. -------------
 RUN set -eux; \
-    . /etc/copilot-container-arch.env; \
+    . /etc/jailr-arch.env; \
     workdir="$(mktemp -d)"; \
     cd "${workdir}"; \
     curl -fsSL -O "https://github.com/github/copilot-cli/releases/download/v${COPILOT_CLI_VERSION}/copilot-linux-${COPILOT_ARCH}.tar.gz"; \
@@ -114,7 +114,7 @@ RUN set -eux; \
 # ---- OpenCode (pinned) - no apt package upstream, so verify the release
 #      tarball against its published SHA256SUMS. -------------------------
 RUN set -eux; \
-    . /etc/copilot-container-arch.env; \
+    . /etc/jailr-arch.env; \
     workdir="$(mktemp -d)"; \
     cd "${workdir}"; \
     curl -fsSL -O "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${OPENCODE_ARCH}.tar.gz"; \
@@ -128,7 +128,7 @@ RUN set -eux; \
 #      upstream, so verify the release tarball against its published
 #      .sha256 sidecar. -------------------------------------------------
 RUN set -eux; \
-    . /etc/copilot-container-arch.env; \
+    . /etc/jailr-arch.env; \
     workdir="$(mktemp -d)"; \
     cd "${workdir}"; \
     curl -fsSL -O "https://github.com/akiomik/mado/releases/download/v${MADO_VERSION}/mado-Linux-gnu-${MADO_ARCH}.tar.gz"; \
@@ -156,18 +156,18 @@ RUN set -eux; \
     install -m 0755 asdf /usr/local/bin/asdf; \
     cd /; rm -rf "${workdir}"
 
-RUN rm -f /etc/copilot-container-arch.env
+RUN rm -f /etc/jailr-arch.env
 
 # ---- Entrypoint ------------------------------------------------------------
-COPY lib/entrypoint.sh /usr/local/bin/copilot-container-entrypoint
-COPY lib/align-home-ownership.sh /usr/local/bin/copilot-container-align-home-ownership
-RUN chmod +x /usr/local/bin/copilot-container-entrypoint /usr/local/bin/copilot-container-align-home-ownership
+COPY lib/entrypoint.sh /usr/local/bin/jailr-entrypoint
+COPY lib/align-home-ownership.sh /usr/local/bin/jailr-align-home-ownership
+RUN chmod +x /usr/local/bin/jailr-entrypoint /usr/local/bin/jailr-align-home-ownership
 
 # Helper the host launcher invokes over SSH to detect and install a
 # project's pinned tool versions from its .tool-versions file (see
 # lib/asdf-provision.sh).
-COPY lib/asdf-provision.sh /usr/local/bin/copilot-container-asdf-provision
-RUN chmod +x /usr/local/bin/copilot-container-asdf-provision
+COPY lib/asdf-provision.sh /usr/local/bin/jailr-asdf-provision
+RUN chmod +x /usr/local/bin/jailr-asdf-provision
 
 # sshd config for the host<->container SSH link (see lib/sshd-config).
 # Replaces Ubuntu's default sshd_config outright: this image never runs a
@@ -179,4 +179,4 @@ RUN chmod 0644 /etc/ssh/sshd_config
 # user's home at container start based on HOST_UID/HOST_GID.
 RUN mkdir -p /home/copilot && chmod 0755 /home/copilot
 
-ENTRYPOINT ["/usr/local/bin/copilot-container-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/jailr-entrypoint"]

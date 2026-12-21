@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# copilot-container entrypoint
+# jailr entrypoint
 #
 # Responsibilities:
 #   - Create/align a runtime user matching the host UID/GID (HOST_UID/
@@ -11,15 +11,15 @@
 #     connects in over SSH to run the actual Copilot CLI command.
 set -euo pipefail
 
-trap 'printf "error: copilot-container: entrypoint failed at line %s (status %s)\n" "${LINENO}" "$?" >&2' ERR
+trap 'printf "error: jailr: entrypoint failed at line %s (status %s)\n" "${LINENO}" "$?" >&2' ERR
 
-if [ "${COPILOT_CONTAINER_DEBUG:-0}" = 1 ]; then
-    trap 'echo "copilot-container: entrypoint exited (status $?); keeping debug container running for inspection" >&2; exec sleep infinity' EXIT
+if [ "${JAILR_DEBUG:-0}" = 1 ]; then
+    trap 'echo "jailr: entrypoint exited (status $?); keeping debug container running for inspection" >&2; exec sleep infinity' EXIT
 fi
 
 debug_log() {
-    if [ "${COPILOT_CONTAINER_DEBUG:-0}" = 1 ]; then
-        echo "copilot-container: $*" >&2
+    if [ "${JAILR_DEBUG:-0}" = 1 ]; then
+        echo "jailr: $*" >&2
     fi
 }
 
@@ -104,7 +104,7 @@ if [ -f "${OPENCODE_CONFIG_SEED}" ] && \
 fi
 
 debug_log "aligning ownership under ${RUNTIME_HOME} (including installed asdf tools)"
-/usr/local/bin/copilot-container-align-home-ownership "${RUNTIME_HOME}" "${HOST_UID}" "${HOST_GID}"
+/usr/local/bin/jailr-align-home-ownership "${RUNTIME_HOME}" "${HOST_UID}" "${HOST_GID}"
 debug_log "ownership alignment complete; configuring SSH"
 
 # --- SSH login for the host launcher -------------------------------------
@@ -122,23 +122,23 @@ chown -R "${HOST_UID}:${HOST_GID}" "${RUNTIME_HOME}/.ssh"
 unset AUTHORIZED_KEYS_B64
 
 # Shared directory for forwarded gpg-agent/ssh-agent sockets
-mkdir -p "${RUNTIME_HOME}/.copilot-container-bridge"
-chown "${HOST_UID}:${HOST_GID}" "${RUNTIME_HOME}/.copilot-container-bridge"
-chmod 0700 "${RUNTIME_HOME}/.copilot-container-bridge"
+mkdir -p "${RUNTIME_HOME}/.jailr-bridge"
+chown "${HOST_UID}:${HOST_GID}" "${RUNTIME_HOME}/.jailr-bridge"
+chmod 0700 "${RUNTIME_HOME}/.jailr-bridge"
 
 # Without this, gpg silently auto-starts its own local agent (with no
 # keys) if GNUPGHOME ever points here but nothing has forwarded a socket
 # in yet, masking a dead tunnel as a confusing "no secret key" error
 # instead of a clear "no agent" one.
-echo "no-autostart" > "${RUNTIME_HOME}/.copilot-container-bridge/gpg.conf"
-chown "${HOST_UID}:${HOST_GID}" "${RUNTIME_HOME}/.copilot-container-bridge/gpg.conf"
-chmod 0600 "${RUNTIME_HOME}/.copilot-container-bridge/gpg.conf"
+echo "no-autostart" > "${RUNTIME_HOME}/.jailr-bridge/gpg.conf"
+chown "${HOST_UID}:${HOST_GID}" "${RUNTIME_HOME}/.jailr-bridge/gpg.conf"
+chmod 0600 "${RUNTIME_HOME}/.jailr-bridge/gpg.conf"
 
-ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/copilot_container_host_key <<< y >/dev/null
+ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/jailr_host_key <<< y >/dev/null
 mkdir -p /run/sshd
 chmod 0755 /run/sshd
 debug_log "starting sshd"
-if [ "${COPILOT_CONTAINER_DEBUG:-0}" = 1 ]; then
+if [ "${JAILR_DEBUG:-0}" = 1 ]; then
     /usr/sbin/sshd -D -e
 else
     exec /usr/sbin/sshd -D -e

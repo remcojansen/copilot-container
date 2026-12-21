@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# copilot-container asdf provisioning helper
+# jailr asdf provisioning helper
 #
 # Runs inside the container, invoked by the host launcher over its SSH
 # session (never by users directly). Detects and installs a project's
 # pinned tool versions from its .tool-versions file.
 #
 # Usage:
-#   copilot-container-asdf-provision check-plan <project_dir>
-#   copilot-container-asdf-provision install <project_dir> <pending_tools>
+#   jailr-asdf-provision check-plan <project_dir>
+#   jailr-asdf-provision install <project_dir> <pending_tools>
 #
 # `check-plan` prints one "<plugin> <version>" line per pinned tool whose
 # plugin isn't added yet or whose version isn't installed yet (no output
@@ -20,8 +20,8 @@ set -euo pipefail
 
 export PATH="/home/copilot/.asdf/shims:/home/copilot/.asdf/bin:${PATH}"
 
-mode="${1:?usage: copilot-container-asdf-provision <check|install> <project_dir>}"
-project_dir="${2:?usage: copilot-container-asdf-provision <check|install> <project_dir>}"
+mode="${1:?usage: jailr-asdf-provision <check|install> <project_dir>}"
+project_dir="${2:?usage: jailr-asdf-provision <check|install> <project_dir>}"
 
 cd "${project_dir}"
 
@@ -100,7 +100,7 @@ case "${mode}" in
         done <<< "${approved_tools}"
         ;;
     *)
-        echo "error: copilot-container-asdf-provision: unknown mode: ${mode}" >&2
+        echo "error: jailr-asdf-provision: unknown mode: ${mode}" >&2
         exit 2
         ;;
 esac
