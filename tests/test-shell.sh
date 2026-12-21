@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-LAUNCHER="${ROOT_DIR}/bin/copilot-container"
+LAUNCHER="${ROOT_DIR}/bin/jailr"
 ENTRYPOINT="${ROOT_DIR}/lib/entrypoint.sh"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "${TEST_DIR}"' EXIT
@@ -54,9 +54,9 @@ assert_output_contains "--agent must be copilot or opencode" \
     "${LAUNCHER}" --agent invalid -m "${TEST_DIR}"
 pass "invalid --agent values are rejected"
 
-assert_output_contains "COPILOT_CONTAINER_AGENT must be copilot or opencode" \
-    env COPILOT_CONTAINER_AGENT=invalid "${LAUNCHER}" -m "${TEST_DIR}"
-pass "invalid COPILOT_CONTAINER_AGENT values are rejected"
+assert_output_contains "JAILR_AGENT must be copilot or opencode" \
+    env JAILR_AGENT=invalid "${LAUNCHER}" -m "${TEST_DIR}"
+pass "invalid JAILR_AGENT values are rejected"
 
 assert_output_contains "GPG agent socket not found" \
     env HOME="${TEST_DIR}/home" GNUPGHOME="${TEST_DIR}/home/.gnupg" "${LAUNCHER}" -m "${TEST_DIR}" --gpg-agent
@@ -166,7 +166,7 @@ HOME="${TEST_DIR}/home-without-skills" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_C
     fail "skills mount was passed when the host directory is missing"
 pass "missing host skills directory is not mounted"
 
-grep -q '^start id-copilot-container-' "${INITIAL_ENGINE_CALLS}" ||
+grep -q '^start id-jailr-' "${INITIAL_ENGINE_CALLS}" ||
     fail "created container was not started"
 pass "container is started after creation"
 
@@ -208,8 +208,8 @@ env HOME="${TEST_DIR}/home" GH_TOKEN="test-secret-token" CAPTURE="${CAPTURE}" \
     -- --model test-secret-argument >/dev/null 2>"${SUMMARY}"
 
 for expected in \
-    "Engine: podman" "Image: copilot-container" "Agent: opencode" "Working directory: ${PROJECT}" \
-    "State volume: copilot-container_" "${PROJECT} -> ${PROJECT}" \
+    "Engine: podman" "Image: jailr" "Agent: opencode" "Working directory: ${PROJECT}" \
+    "State volume: jailr_" "${PROJECT} -> ${PROJECT}" \
     "${SECOND_PROJECT} -> /workspace/other" \
     "${TEST_DIR}/home/.gitconfig:/home/copilot/.gitconfig:ro" \
     "- disabled  GPG agent" "- disabled  SSH agent" "- disabled  Hunk" "GitHub token: available"; do
@@ -480,8 +480,8 @@ env HOME="${TEST_DIR}/home" GNUPGHOME="${TEST_DIR}/home/.gnupg" CAPTURE="${CAPTU
 
 [ -f "${SSH_CAPTURE}" ] || fail "--gpg-agent did not invoke the real ssh session"
 
-gpg_kbx_line="$(grep -nFx "${TEST_DIR}/home/.gnupg/pubring.kbx:/home/copilot/.copilot-container-bridge/pubring.kbx:ro" "${CAPTURE}" | cut -d: -f1)"
-gpg_forward_line="$(grep -nFx "/home/copilot/.copilot-container-bridge/S.gpg-agent:${TEST_DIR}/home/.gnupg/S.gpg-agent" "${SSH_CAPTURE}" | cut -d: -f1)"
+gpg_kbx_line="$(grep -nFx "${TEST_DIR}/home/.gnupg/pubring.kbx:/home/copilot/.jailr-bridge/pubring.kbx:ro" "${CAPTURE}" | cut -d: -f1)"
+gpg_forward_line="$(grep -nFx "/home/copilot/.jailr-bridge/S.gpg-agent:${TEST_DIR}/home/.gnupg/S.gpg-agent" "${SSH_CAPTURE}" | cut -d: -f1)"
 gnupghome_line="$(grep -nFq "GNUPGHOME=" "${SSH_CAPTURE}" && echo yes || echo "")"
 
 [ -n "${gpg_kbx_line}" ] || fail "--gpg-agent did not mount pubring.kbx into the bridge dir"
@@ -504,7 +504,7 @@ env HOME="${TEST_DIR}/home" SSH_AUTH_SOCK="${TEST_DIR}/home/.ssh/S.ssh-agent" CA
 [ -f "${SSH_CAPTURE}" ] || fail "--ssh-agent did not invoke the real ssh session"
 
 known_hosts_line="$(grep -nFx "${TEST_DIR}/home/.ssh/known_hosts:/etc/ssh/ssh_known_hosts:ro" "${CAPTURE}" | cut -d: -f1)"
-ssh_forward_line="$(grep -nFx "/home/copilot/.copilot-container-bridge/ssh-agent.sock:${TEST_DIR}/home/.ssh/S.ssh-agent" "${SSH_CAPTURE}" | cut -d: -f1)"
+ssh_forward_line="$(grep -nFx "/home/copilot/.jailr-bridge/ssh-agent.sock:${TEST_DIR}/home/.ssh/S.ssh-agent" "${SSH_CAPTURE}" | cut -d: -f1)"
 ssh_auth_sock_line="$(grep -nFq "SSH_AUTH_SOCK=" "${SSH_CAPTURE}" && echo yes || echo "")"
 
 [ -n "${known_hosts_line}" ] || fail "--ssh-agent did not mount host known_hosts"
@@ -874,7 +874,7 @@ pass "invalid runtime UID is rejected"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 42' > "${FAKE_BIN}/mkdir"
 chmod 755 "${FAKE_BIN}/mkdir"
 entrypoint_status=0
-entrypoint_output="$(env -u COPILOT_CONTAINER_DEBUG HOST_UID=1000 HOST_GID=1000 \
+entrypoint_output="$(env -u JAILR_DEBUG HOST_UID=1000 HOST_GID=1000 \
     PATH="${FAKE_BIN}:${PATH}" bash "${ENTRYPOINT}" 2>&1)" || entrypoint_status=$?
 [ "${entrypoint_status}" -eq 42 ] || fail "entrypoint did not preserve the failing command's exit status"
 printf '%s\n' "${entrypoint_output}" | grep -Fq "entrypoint failed at line" ||
@@ -885,7 +885,7 @@ debug_entrypoint_log="${TEST_DIR}/debug-entrypoint-log"
 # macOS sleep does not support the Linux "infinity" argument.
 printf '%s\n' '#!/usr/bin/env bash' 'exec /bin/sleep 30' > "${FAKE_BIN}/sleep"
 chmod 755 "${FAKE_BIN}/sleep"
-env COPILOT_CONTAINER_DEBUG=1 HOST_UID=1000 HOST_GID=1000 PATH="${FAKE_BIN}:${PATH}" \
+env JAILR_DEBUG=1 HOST_UID=1000 HOST_GID=1000 PATH="${FAKE_BIN}:${PATH}" \
     bash "${ENTRYPOINT}" > "${debug_entrypoint_log}" 2>&1 &
 entrypoint_pid=$!
 for _ in $(seq 1 40); do
@@ -914,7 +914,7 @@ chmod 755 "${FAKE_BIN}/ssh"
 
 ENGINE_CALLS="${TEST_DIR}/engine-calls"
 readiness_output="$(HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" ENGINE_CALLS="${ENGINE_CALLS}" \
-    COPILOT_CONTAINER_POLL_ATTEMPTS=2 PATH="${FAKE_BIN}:${PATH}" \
+    JAILR_POLL_ATTEMPTS=2 PATH="${FAKE_BIN}:${PATH}" \
     "${LAUNCHER}" -m "${PROJECT}" 2>&1)" && fail "expected launcher to fail when ssh never becomes ready"
 printf '%s\n' "${readiness_output}" | grep -Fq "timed out waiting for container's sshd to become ready" ||
     fail "readiness timeout did not report the expected message"
@@ -923,7 +923,7 @@ printf '%s\n' "${readiness_output}" | grep -Fq "Permission denied (publickey)." 
 pass "readiness timeout surfaces the last ssh error instead of a bare timeout"
 printf '%s\n' "${readiness_output}" | grep -Fq "test container startup log" ||
     fail "startup failure did not print container logs"
-grep -q '^rm -f id-copilot-container-' "${ENGINE_CALLS}" ||
+grep -q '^rm -f id-jailr-' "${ENGINE_CALLS}" ||
     fail "normal startup failure did not remove the container"
 ! grep -Fxq -- "--rm" "${CAPTURE}" ||
     fail "engine auto-removal would discard logs before diagnostics"
@@ -932,13 +932,13 @@ pass "normal startup failure prints container logs before cleanup"
 : > "${ENGINE_CALLS}"
 debug_status=0
 debug_output="$(HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" ENGINE_CALLS="${ENGINE_CALLS}" \
-    COPILOT_CONTAINER_POLL_ATTEMPTS=2 PATH="${FAKE_BIN}:${PATH}" \
+    JAILR_POLL_ATTEMPTS=2 PATH="${FAKE_BIN}:${PATH}" \
     "${LAUNCHER}" --debug -m "${PROJECT}" 2>&1)" || debug_status=$?
 [ "${debug_status}" -ne 0 ] || fail "debug mode hid the SSH startup failure"
-grep -Fxq "COPILOT_CONTAINER_DEBUG=1" "${CAPTURE}" ||
+grep -Fxq "JAILR_DEBUG=1" "${CAPTURE}" ||
     fail "debug mode did not enable entrypoint diagnostics"
 ! grep -q '^rm ' "${ENGINE_CALLS}" || fail "debug mode removed the container"
-grep -q '^logs -f id-copilot-container-' "${ENGINE_CALLS}" ||
+grep -q '^logs -f id-jailr-' "${ENGINE_CALLS}" ||
     fail "debug mode did not follow container logs"
 printf '%s\n' "${debug_output}" | grep -Fq "test container startup log" ||
     fail "debug mode did not stream container logs"

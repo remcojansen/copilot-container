@@ -1,4 +1,4 @@
-# copilot-container
+# jailr
 
 Run [OpenCode](https://opencode.ai/) or
 [GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a container, smoothly. This project
@@ -48,14 +48,14 @@ the agent's permission prompts before granting access.
 ```sh
 # Build the image and install the launcher (from the repo root)
 make build                                   # or: make build ENGINE=docker
-make install                                 # copies bin/copilot-container to /usr/local/bin
+make install                                 # copies bin/jailr to /usr/local/bin
 
 # Run it against the current directory (OpenCode, the default agent)
 cd /path/to/your/project
-copilot-container
+jailr
 
 # Or run Copilot CLI instead:
-copilot-container --agent copilot -- --model claude-sonnet-5
+jailr --agent copilot -- --model claude-sonnet-5
 ```
 
 Everything after `--` is forwarded verbatim to the selected agent's CLI
@@ -71,7 +71,7 @@ build`.
 
 ## What the launcher does
 
-`bin/copilot-container`:
+`bin/jailr`:
 
 1. Detects your container engine — **Podman first, Docker as fallback** (see
    [Engine selection](#engine-selection) below).
@@ -124,7 +124,7 @@ to continue or Ctrl-C to cancel. Non-interactive runs do not pause.
 ### Options
 
 ```
-copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
+jailr [-m <path> ...] [options] [-- <agent CLI args...>]
 
   -m, --mount <host_path>[:<container_path>]
                                  Bind-mount a directory read-write (repeatable).
@@ -134,7 +134,7 @@ copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
                                  host. The first mount is the primary project.
                                  With no mounts, the current directory is
                                  mounted read-write.
-  -i, --image <name>            Container image to run (default: copilot-container)
+  -i, --image <name>            Container image to run (default: jailr)
   --agent <copilot|opencode>    Agent CLI to run in the container (default: opencode)
   --state-volume <name>         Named volume for persistent home state
                                  (default: derived from the first mount)
@@ -156,7 +156,7 @@ copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
 Example with multiple mounted projects, custom gitconfig, GPG agent forwarding and additional Copilot CLI flags:
 
 ```sh
-copilot-container \
+jailr \
   -m /path/to/your/first-project \
   -m /path/to/your/second-project \
   --agent copilot \
@@ -172,7 +172,7 @@ the one used to name the persistent state volume unless `--state-volume` is set)
 ### Agent selection
 
 `--agent copilot` or `--agent opencode` (default: `opencode`, or
-`COPILOT_CONTAINER_AGENT`) selects which CLI the launcher execs inside the
+`JAILR_AGENT`) selects which CLI the launcher execs inside the
 container once connected. Both are preinstalled in the same image, so
 switching doesn't require a rebuild. Arguments after `--` go to whichever
 CLI is selected — see [What the launcher does](#what-the-launcher-does)'s
@@ -187,8 +187,8 @@ Use the same explicit volume name to retain state across different primary
 projects:
 
 ```sh
-copilot-container --state-volume my-workspace -m /path/to/first-project
-copilot-container --state-volume my-workspace -m /path/to/second-project
+jailr --state-volume my-workspace -m /path/to/first-project
+jailr --state-volume my-workspace -m /path/to/second-project
 ```
 
 Volume names must start with a letter or digit and contain only letters,
@@ -215,8 +215,8 @@ git worktree add ../myrepo-feature-a feature-a
 git worktree add ../myrepo-feature-b feature-b
 
 # In separate panes/terminals:
-(cd ../myrepo-feature-a && copilot-container)
-(cd ../myrepo-feature-b && copilot-container)
+(cd ../myrepo-feature-a && jailr)
+(cd ../myrepo-feature-b && jailr)
 ```
 
 Each session gets its own container, SSH bridge, and `~/.asdf`/Copilot
@@ -229,7 +229,7 @@ tool installs and Copilot config.
 Use `--mount-ro` for projects that should not be modified:
 
 ```sh
-copilot-container -m /path/to/active-project \
+jailr -m /path/to/active-project \
   --mount-ro /path/to/reference-project \
   --mount-ro /path/to/docs:/workspace/docs
 ```
@@ -248,7 +248,7 @@ or `~/.bashrc`:
 
 ```sh
 copilot-platform() {
-  copilot-container \
+  jailr \
     --state-volume platform \
     -m "$HOME/src/api" \
     -m "$HOME/src/web" \
@@ -297,14 +297,14 @@ write access to the project directory. If a missing version is `latest` or
 |---|---|
 | `GH_TOKEN` / `GITHUB_TOKEN` | Forwarded into the container for the run (falls back to `gh auth token` if unset) |
 | `HUNK_MCP_PORT` | Forwarded into the container with `--hunk-agent` if set |
-| `COPILOT_CONTAINER_ENGINE` | Force `podman` or `docker` |
-| `COPILOT_CONTAINER_IMAGE`  | Default image name/tag to run |
-| `COPILOT_CONTAINER_AGENT`  | Default agent to run: `copilot` or `opencode` (default: `opencode`) |
+| `JAILR_ENGINE` | Force `podman` or `docker` |
+| `JAILR_IMAGE`  | Default image name/tag to run |
+| `JAILR_AGENT`  | Default agent to run: `copilot` or `opencode` (default: `opencode`) |
 
 ### Engine selection
 
 Podman is preferred; Docker is used automatically if Podman isn't on your
-`PATH`. Override explicitly with `-e/--engine` or `COPILOT_CONTAINER_ENGINE`.
+`PATH`. Override explicitly with `-e/--engine` or `JAILR_ENGINE`.
 
 ## Copilot config and instructions
 
@@ -376,7 +376,7 @@ if you keep separate profiles (e.g. `~/.gitconfig-work`) and want to pick
 one per project:
 
 ```sh
-copilot-container -m ~/code/work-project -g ~/.gitconfig-work
+jailr -m ~/code/work-project -g ~/.gitconfig-work
 ```
 
 It's mounted **read-only**: changes made from inside the container (e.g.
@@ -393,8 +393,8 @@ live agent socket is forwarded, plus your GPG public keyrings
 (`pubring.kbx` / `pubring.gpg`) read-only.
 
 ```sh
-copilot-container -m ~/code/my-project --gpg-agent
-copilot-container -m ~/code/my-project --ssh-agent
+jailr -m ~/code/my-project --gpg-agent
+jailr -m ~/code/my-project --ssh-agent
 ```
 
 Ensure `gpg-agent`/`ssh-agent` is active on your host before running. Because
@@ -424,7 +424,7 @@ To use it:
 1. On the host, open a review: `hunk diff` (or `hunk show`, etc.) from the
    same repo root you're mounting into the container via `--mount`.
 2. Start Copilot with `--hunk-agent`:
-   `copilot-container -m /path/to/repo --hunk-agent`.
+   `jailr -m /path/to/repo --hunk-agent`.
 3. Ask Copilot to review the live session (e.g. "review the Hunk session
    for this repo") — it will use `hunk session ...` commands to
    navigate/comment, as described in
@@ -494,7 +494,7 @@ Or, without `make`:
 
 ```sh
 podman build --build-arg EXTRA_APT_PACKAGES="postgresql-client redis-tools" \
-    -t copilot-container .
+    -t jailr .
 ```
 
 Packages must be available from Ubuntu's default repos or a repo already
@@ -518,7 +518,7 @@ Every pinned tool's version is a build arg with a known-good default. To
 bump one:
 
 ```sh
-podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t copilot-container .
+podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t jailr .
 ```
 
 Once you've verified the new version works well, update the corresponding
@@ -534,7 +534,7 @@ If startup fails, the launcher prints the container's logs before removing
 it. To stream logs and retain the container for inspection, run:
 
 ```sh
-copilot-container --debug -m /path/to/your/project
+jailr --debug -m /path/to/your/project
 ```
 
 Debug mode reports startup stages, including the ownership traversal of

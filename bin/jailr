@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# copilot-container - smoothly run Copilot CLI or OpenCode in a container
+# jailr - smoothly run Copilot CLI or OpenCode in a container
 # with personal, cross-project preferences.
 #
 # Launches the selected agent CLI inside a container with the configured
@@ -8,7 +8,7 @@
 # forwarding for SSH/GPG agents and Hunk.
 #
 # Usage:
-#   copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
+#   jailr [-m <path> ...] [options] [-- <agent CLI args...>]
 #
 # Options:
 #   -m, --mount <host_path>[:<container_path>]
@@ -22,7 +22,7 @@
 #                            treated as the primary project: its directory
 #                            is the container's working directory, and its
 #                            path determines the default state volume.
-#   -i, --image <name>       Container image to run (default: copilot-container)
+#   -i, --image <name>       Container image to run (default: jailr)
 #   --agent <copilot|opencode>
 #                            Agent CLI to run in the container (default: opencode).
 #   --state-volume <name>    Use this named volume for persistent home state.
@@ -55,22 +55,22 @@
 #                             GH_TOKEN falls back to `gh auth token` when
 #                             unset and `gh` is available.
 #   HUNK_MCP_PORT             Passed into the container with --hunk-agent if set.
-#   COPILOT_CONTAINER_ENGINE  Force engine selection (podman|docker).
-#   COPILOT_CONTAINER_IMAGE   Default image name/tag to run.
-#   COPILOT_CONTAINER_AGENT   Default agent to run (copilot|opencode).
+#   JAILR_ENGINE  Force engine selection (podman|docker).
+#   JAILR_IMAGE   Default image name/tag to run.
+#   JAILR_AGENT   Default agent to run (copilot|opencode).
 
 set -euo pipefail
 
 # --- Container engine detection -------------------------------------------
-# Podman is preferred over Docker; override with COPILOT_CONTAINER_ENGINE.
+# Podman is preferred over Docker; override with JAILR_ENGINE.
 
 detect_engine() {
-    if [ -n "${COPILOT_CONTAINER_ENGINE:-}" ]; then
-        if command -v "${COPILOT_CONTAINER_ENGINE}" >/dev/null 2>&1; then
-            echo "${COPILOT_CONTAINER_ENGINE}"
+    if [ -n "${JAILR_ENGINE:-}" ]; then
+        if command -v "${JAILR_ENGINE}" >/dev/null 2>&1; then
+            echo "${JAILR_ENGINE}"
             return 0
         fi
-        echo "error: COPILOT_CONTAINER_ENGINE=${COPILOT_CONTAINER_ENGINE} is set but not found on PATH" >&2
+        echo "error: JAILR_ENGINE=${JAILR_ENGINE} is set but not found on PATH" >&2
         return 1
     fi
 
@@ -106,14 +106,14 @@ wait_for_published_port() {
     engine="$1"
     container_name="$2"
     port=""
-    for _ in $(seq 1 "${COPILOT_CONTAINER_POLL_ATTEMPTS}"); do
+    for _ in $(seq 1 "${JAILR_POLL_ATTEMPTS}"); do
         port="$("${engine}" port "${container_name}" 2222/tcp 2>/dev/null \
             | tail -n1 | sed -E 's/.*:([0-9]+)$/\1/')"
         [ -n "${port}" ] && break
         sleep 0.2
     done
     if [ -z "${port}" ]; then
-        echo "error: copilot-container: container's sshd port was never published" >&2
+        echo "error: jailr: container's sshd port was never published" >&2
         return 1
     fi
     echo "${port}"
@@ -124,13 +124,13 @@ wait_for_published_port() {
 # on timeout, surfaces the last attempt's stderr.
 wait_for_ssh_ready() {
     local last_err=""
-    for _ in $(seq 1 "${COPILOT_CONTAINER_POLL_ATTEMPTS}"); do
+    for _ in $(seq 1 "${JAILR_POLL_ATTEMPTS}"); do
         if last_err="$(ssh -o BatchMode=yes "$@" copilot@127.0.0.1 true 2>&1)"; then
             return 0
         fi
         sleep 0.2
     done
-    echo "error: copilot-container: timed out waiting for container's sshd to become ready" >&2
+    echo "error: jailr: timed out waiting for container's sshd to become ready" >&2
     if [ -n "${last_err}" ]; then
         echo "last ssh attempt's error was:" >&2
         printf '%s\n' "${last_err}" | sed 's/^/  /' >&2
@@ -138,8 +138,8 @@ wait_for_ssh_ready() {
     return 1
 }
 
-IMAGE="${COPILOT_CONTAINER_IMAGE:-copilot-container}"
-AGENT="${COPILOT_CONTAINER_AGENT:-opencode}"
+IMAGE="${JAILR_IMAGE:-jailr}"
+AGENT="${JAILR_AGENT:-opencode}"
 STATE_VOLUME=""
 GITCONFIG_PATH="${HOME}/.gitconfig"
 GPG_AGENT=0
@@ -153,7 +153,7 @@ FORWARD_ARGS=()
 
 # How many 0.2s polling attempts (~150 => 30s) to wait for the container's
 # port to be published / its sshd to accept a connection.
-COPILOT_CONTAINER_POLL_ATTEMPTS="${COPILOT_CONTAINER_POLL_ATTEMPTS:-150}"
+JAILR_POLL_ATTEMPTS="${JAILR_POLL_ATTEMPTS:-150}"
 
 usage() {
     sed -n '/^# Usage:/,/^# Any arguments/{ /^# Any arguments/d; p; }' "$0" | sed 's/^# \{0,1\}//'
@@ -218,8 +218,8 @@ while [ $# -gt 0 ]; do
                     exit 2
                     ;;
             esac
-            COPILOT_CONTAINER_ENGINE="$2"
-            export COPILOT_CONTAINER_ENGINE
+            JAILR_ENGINE="$2"
+            export JAILR_ENGINE
             shift 2
             ;;
         -g|--gitconfig)
@@ -266,7 +266,7 @@ done
 case "${AGENT}" in
     copilot|opencode) ;;
     *)
-        echo "error: COPILOT_CONTAINER_AGENT must be copilot or opencode: ${AGENT}" >&2
+        echo "error: JAILR_AGENT must be copilot or opencode: ${AGENT}" >&2
         exit 2
         ;;
 esac
@@ -283,7 +283,7 @@ fi
 
 # --- Validate GPG/SSH agent forwarding requirements ----------------------
 # Both --gpg-agent and --ssh-agent forward host sockets over the SSH session.
-BRIDGE_DIR="/home/copilot/.copilot-container-bridge"
+BRIDGE_DIR="/home/copilot/.jailr-bridge"
 
 GPG_FLAGS=()
 SSH_FLAGS=()
@@ -416,7 +416,7 @@ else
     project_slug="$(basename "${PRIMARY_HOST_PATH}" | tr -c 'a-zA-Z0-9_.-' '_')"
     path_hash="$(printf '%s' "${PRIMARY_HOST_PATH}" | shasum -a 256 2>/dev/null | cut -c1-10 || \
                  printf '%s' "${PRIMARY_HOST_PATH}" | sha256sum | cut -c1-10)"
-    VOLUME_NAME="copilot-container_${project_slug}_${path_hash}"
+    VOLUME_NAME="jailr_${project_slug}_${path_hash}"
 fi
 
 "${ENGINE}" volume inspect "${VOLUME_NAME}" >/dev/null 2>&1 || \
@@ -483,7 +483,7 @@ fi
 # --- Assemble run flags ------------------------------------------------
 volume_hash="$(printf '%s' "${VOLUME_NAME}" | shasum -a 256 2>/dev/null | cut -d' ' -f1 || \
                printf '%s' "${VOLUME_NAME}" | sha256sum | cut -d' ' -f1)"
-CONTAINER_NAME="copilot-container-${volume_hash}"
+CONTAINER_NAME="jailr-${volume_hash}"
 BRIDGE_TMP="$(mktemp -d)"
 CONTAINER_ID=""
 STARTUP_COMPLETE=0
@@ -498,15 +498,15 @@ cleanup() {
     fi
     rm -rf "${BRIDGE_TMP}"
     if [ "${DEBUG}" -eq 1 ] && [ -n "${CONTAINER_ID}" ]; then
-        echo "copilot-container: debug container retained: ${CONTAINER_NAME}" >&2
+        echo "jailr: debug container retained: ${CONTAINER_NAME}" >&2
         printf '  Logs:    %q logs %q\n' "${ENGINE}" "${CONTAINER_NAME}" >&2
         printf '  Shell:   %q exec -it %q /bin/bash\n' "${ENGINE}" "${CONTAINER_NAME}" >&2
         printf '  Cleanup: %q rm -f %q\n' "${ENGINE}" "${CONTAINER_NAME}" >&2
     else
         if [ -n "${CONTAINER_ID}" ] && [ "${STARTUP_COMPLETE}" -eq 0 ] && [ "${status}" -ne 0 ]; then
-            echo "copilot-container: container startup logs:" >&2
+            echo "jailr: container startup logs:" >&2
             if ! "${ENGINE}" logs "${CONTAINER_ID}" >&2; then
-                echo "error: copilot-container: could not retrieve container logs" >&2
+                echo "error: jailr: could not retrieve container logs" >&2
             fi
         fi
         if [ -n "${CONTAINER_ID}" ]; then
@@ -535,7 +535,7 @@ CREATE_FLAGS=(
     -e "AUTHORIZED_KEYS_B64=${AUTHORIZED_KEYS_B64}"
 )
 if [ "${DEBUG}" -eq 1 ]; then
-    CREATE_FLAGS+=(-e "COPILOT_CONTAINER_DEBUG=1")
+    CREATE_FLAGS+=(-e "JAILR_DEBUG=1")
 fi
 
 # Ensure current user's UID and GID are preserved in the container when
@@ -572,7 +572,7 @@ if [ -t 2 ] && [ -n "${TERM:-}" ] && [ "${TERM}" != "dumb" ] && [ -z "${NO_COLOR
     summary_color=1
     printf '\033[36m' >&2
 fi
-echo "copilot-container: startup configuration:" >&2
+echo "jailr: startup configuration:" >&2
 printf '  Engine: %q\n  Image: %q\n' "${ENGINE}" "${IMAGE}" >&2
 printf '  Agent: %q\n' "${AGENT}" >&2
 printf '  Working directory: %q\n' "${PRIMARY_CONTAINER_PATH}" >&2
@@ -622,7 +622,7 @@ if ! CONTAINER_ID="$("${ENGINE}" create "${CREATE_FLAGS[@]}" "${IMAGE}")"; then
 fi
 "${ENGINE}" start "${CONTAINER_ID}" >/dev/null
 if [ "${DEBUG}" -eq 1 ]; then
-    echo "copilot-container: debugging ${CONTAINER_NAME}" >&2
+    echo "jailr: debugging ${CONTAINER_NAME}" >&2
     "${ENGINE}" logs -f "${CONTAINER_ID}" >&2 &
     LOGS_PID=$!
 fi
@@ -648,14 +648,14 @@ pending_projects=()
 pending_versions=()
 for container_path in "${CONTAINER_PATHS[@]}"; do
     if ! pending_tools="$(ssh -n "${ssh_common_opts[@]}" copilot@127.0.0.1 -- \
-        "copilot-container-asdf-provision check-plan $(printf '%q' "${container_path}")")"; then
-        printf 'error: copilot-container: could not check tool versions in %q; ensure the container image is up to date\n' "${container_path}" >&2
+        "jailr-asdf-provision check-plan $(printf '%q' "${container_path}")")"; then
+        printf 'error: jailr: could not check tool versions in %q; ensure the container image is up to date\n' "${container_path}" >&2
         exit 1
     fi
     if [ -n "${pending_tools}" ]; then
         pending_projects+=("${container_path}")
         pending_versions+=("${pending_tools}")
-        printf 'copilot-container: missing tools in %q:\n' "${container_path}" >&2
+        printf 'jailr: missing tools in %q:\n' "${container_path}" >&2
         printf '%s\n' "${pending_tools}" | sed 's/^/  /' >&2
     fi
 done
@@ -663,7 +663,7 @@ done
 if [ "${#pending_projects[@]}" -gt 0 ]; then
     install_tools=0
     if [ "${AUTO_INSTALL_TOOLS}" -eq 1 ]; then
-        echo "copilot-container: --auto-install-tools set, installing without prompting" >&2
+        echo "jailr: --auto-install-tools set, installing without prompting" >&2
         install_tools=1
     else
         reply=""
@@ -673,7 +673,7 @@ if [ "${#pending_projects[@]}" -gt 0 ]; then
     if [ "${install_tools}" -eq 1 ]; then
         for ((i = 0; i < ${#pending_projects[@]}; i++)); do
             ssh -t "${ssh_common_opts[@]}" copilot@127.0.0.1 -- \
-                "copilot-container-asdf-provision install $(printf '%q' "${pending_projects[i]}") $(printf '%q' "${pending_versions[i]}")"
+                "jailr-asdf-provision install $(printf '%q' "${pending_projects[i]}") $(printf '%q' "${pending_versions[i]}")"
         done
     fi
 fi
