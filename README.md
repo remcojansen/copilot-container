@@ -1,22 +1,25 @@
 # copilot-container
 
-Run [GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a
-container, smoothly. This project provides a container image with Copilot CLI,
-common utilities, and asdf for installing project-specific tools. The launcher
-mounts your project(s) and forwards your preferred Copilot CLI flags. It also
-supports personal Copilot instructions and integration with [Hunk](https://hunk.dev/)
+Run [OpenCode](https://opencode.ai/) or
+[GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a container, smoothly. This project
+provides a container image with both agent CLIs, common utilities, and asdf
+for installing project-specific tools. The launcher mounts your project(s)
+and forwards your preferred agent CLI flags. It also supports personal
+agent instructions and integration with [Hunk](https://hunk.dev/)
 (a host-side terminal diff reviewer).
 
 ## Features
 
-- 🛡️ **Contained execution** — Copilot runs in a container with access to
+- 🤖 **Model-independent** — run either OpenCode or GitHub Copilot CLI in the
+  same container image; pick per run with `--agent` (default: `opencode`)
+- 🛡️ **Contained execution** — the agent runs in a container with access to
   the directories and integrations you provide
 - 🚫 **Limit filesystem writes** — mount projects read-only when they don't
   need to be modified
 - ✅ **More confidence with broad permissions** — Container isolation can
-  reduce the risks of granting Copilot broad permissions. Writable mounts,
+  reduce the risks of granting the agent broad permissions. Writable mounts,
   network access and forwarded credentials remain accessible.
-- 💾 **Persistent state** — Copilot config, permission approvals, and session
+- 💾 **Persistent state** — agent config, permission approvals, and session
   history survive across runs using the same state volume
 - 🔑 **Seamless auth & commit signing** — GitHub token, GPG/SSH agent all
   forwarded live from the host, nothing copied into the image or volume
@@ -27,14 +30,14 @@ supports personal Copilot instructions and integration with [Hunk](https://hunk.
 
 The container has network access; forwarded tokens, agents and integrations
 also grant capabilities beyond mounted files. Review the startup summary and
-Copilot's permission prompts before granting access.
+the agent's permission prompts before granting access.
 
 ## Prerequisites
 
 - [Podman](https://podman.io/) (preferred) or [Docker](https://www.docker.com/)
 - A GitHub token available as `GH_TOKEN` or `GITHUB_TOKEN` in your shell
   environment, or `gh` installed and authenticated (`gh auth login`) —
-  used for `gh`/Copilot auth; passed into the container each run, never
+  used for `gh`/agent auth; passed into the container each run, never
   persisted to disk or baked into the image
 - (Optional) [Hunk](https://hunk.dev/) installed on the host if you want
   agent-driven diff review
@@ -47,14 +50,17 @@ Copilot's permission prompts before granting access.
 make build                                   # or: make build ENGINE=docker
 make install                                 # copies bin/copilot-container to /usr/local/bin
 
-# Run it against the current directory
+# Run it against the current directory (OpenCode, the default agent)
 cd /path/to/your/project
-copilot-container -- --model claude-sonnet-5
+copilot-container
+
+# Or run Copilot CLI instead:
+copilot-container --agent copilot -- --model claude-sonnet-5
 ```
 
-Everything after `--` is forwarded verbatim to the `copilot` CLI inside the
-container (model selection, permission/approval flags, etc.) — no
-project-specific presets, just pass what you want each time.
+Everything after `--` is forwarded verbatim to the selected agent's CLI
+inside the container (model selection, permission/approval flags, etc.) —
+no project-specific presets, just pass what you want each time.
 
 `make install` copies the script (not a symlink) to `$(PREFIX)/bin`
 (default `/usr/local/bin`; override with e.g. `make install
@@ -75,18 +81,21 @@ build`.
    the container's working directory, and the source for the default state
    volume name.
 3. Creates/reuses a named volume mounted at the container user's home
-   directory, so Copilot CLI config, permission approvals, and session/history
+   directory, so agent config, permission approvals, and session/history
    state persist across runs. Its name is derived from the first mount by
    default; `--state-volume` selects a name explicitly.
 4. If `~/.gitconfig` exists on the host, bind-mounts it read-only into the
    container (see [Git configuration](#git-configuration) below).
-5. If `~/.copilot/config.json` exists on the host, seeds the config into the
-   container on the first run with a given state volume.
-6. If `~/.copilot/copilot-instructions.md` exists on the host, bind-mounts it
-   read-only into the container. Host `~/.agents/skills` is also mounted
-   read-only when present (see [Copilot config and instructions](#copilot-config-and-instructions) below).
+5. If the selected agent's config file exists on the host
+   (`~/.copilot/config.json` or `~/.config/opencode/opencode.json(c)`),
+   seeds it into the container on the first run with a given state volume.
+6. If the selected agent's instructions file exists on the host
+   (`~/.copilot/copilot-instructions.md` or `~/.config/opencode/AGENTS.md`),
+   bind-mounts it read-only into the container. Host `~/.agents/skills` is
+   also mounted read-only when present (see [Copilot config and instructions](#copilot-config-and-instructions)
+   / [OpenCode config and instructions](#opencode-config-and-instructions) below).
 7. Passes `GH_TOKEN`/`GITHUB_TOKEN` from your host shell into the remote
-   `copilot` invocation for that run only (nothing is written to the image
+   agent invocation for that run only (nothing is written to the image
    or the persistent volume). Falls back to `gh auth token` if `GH_TOKEN`
    is unset but `gh` is authenticated.
 8. Forwards `TERM_PROGRAM`/`TERM_PROGRAM_VERSION` from your host shell so
@@ -98,23 +107,24 @@ build`.
    can control host-side Hunk sessions.
 10. Starts the container **detached**, then connects in over a narrowly-scoped,
    loopback-only SSH session (fresh single-use keypair, torn down with the
-   container) to run `copilot` as the aligned runtime user, forwarding any
-   args you passed after `--`. This SSH bridge is also what
+   container) to run the selected agent CLI (`copilot` or `opencode`, see
+   [Agent selection](#agent-selection)) as the aligned runtime user,
+   forwarding any args you passed after `--`. This SSH bridge is also what
    [agent forwarding](#agent-forwarding-gpg--ssh) and Hunk's broker
    ([Hunk integration](#hunk-integration)) piggyback on.
 
 Before starting the container, the launcher prints the selected engine, image,
-working directory, state volume, project and additional mounts, and enabled
-integrations. It reports whether a GitHub token is available without printing
-the token or forwarded Copilot arguments. The summary uses color on supported
-terminals; set `NO_COLOR` to disable it.
+agent, working directory, state volume, project and additional mounts, and
+enabled integrations. It reports whether a GitHub token is available without
+printing the token or forwarded agent arguments. The summary uses color on
+supported terminals; set `NO_COLOR` to disable it.
 When both input and the summary are connected to a terminal, press Enter
 to continue or Ctrl-C to cancel. Non-interactive runs do not pause.
 
 ### Options
 
 ```
-copilot-container [-m <path> ...] [options] [-- <copilot CLI args...>]
+copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
 
   -m, --mount <host_path>[:<container_path>]
                                  Bind-mount a directory read-write (repeatable).
@@ -125,6 +135,7 @@ copilot-container [-m <path> ...] [options] [-- <copilot CLI args...>]
                                  With no mounts, the current directory is
                                  mounted read-write.
   -i, --image <name>            Container image to run (default: copilot-container)
+  --agent <copilot|opencode>    Agent CLI to run in the container (default: opencode)
   --state-volume <name>         Named volume for persistent home state
                                  (default: derived from the first mount)
   -e, --engine <podman|docker>  Force a specific container engine
@@ -142,12 +153,13 @@ copilot-container [-m <path> ...] [options] [-- <copilot CLI args...>]
   -h, --help                    Show help
 ```
 
-Example with multiple mounted projects, custom gitconfig, GPG agent forwarding and additional copilot flags:
+Example with multiple mounted projects, custom gitconfig, GPG agent forwarding and additional Copilot CLI flags:
 
 ```sh
 copilot-container \
   -m /path/to/your/first-project \
   -m /path/to/your/second-project \
+  --agent copilot \
   --gpg-agent \
   --gitconfig ~/.gitconfig-default \
   -- \
@@ -156,6 +168,17 @@ copilot-container \
 
 `/path/to/your/first-project` is the primary project (container's working directory, and
 the one used to name the persistent state volume unless `--state-volume` is set).
+
+### Agent selection
+
+`--agent copilot` or `--agent opencode` (default: `opencode`, or
+`COPILOT_CONTAINER_AGENT`) selects which CLI the launcher execs inside the
+container once connected. Both are preinstalled in the same image, so
+switching doesn't require a rebuild. Arguments after `--` go to whichever
+CLI is selected — see [What the launcher does](#what-the-launcher-does)'s
+config-seeding steps and the [Copilot](#copilot-config-and-instructions) /
+[OpenCode](#opencode-config-and-instructions) config sections below for how
+each agent's host config is picked up.
 
 ### Persistent state volumes
 
@@ -276,6 +299,7 @@ write access to the project directory. If a missing version is `latest` or
 | `HUNK_MCP_PORT` | Forwarded into the container with `--hunk-agent` if set |
 | `COPILOT_CONTAINER_ENGINE` | Force `podman` or `docker` |
 | `COPILOT_CONTAINER_IMAGE`  | Default image name/tag to run |
+| `COPILOT_CONTAINER_AGENT`  | Default agent to run: `copilot` or `opencode` (default: `opencode`) |
 
 ### Engine selection
 
@@ -283,6 +307,10 @@ Podman is preferred; Docker is used automatically if Podman isn't on your
 `PATH`. Override explicitly with `-e/--engine` or `COPILOT_CONTAINER_ENGINE`.
 
 ## Copilot config and instructions
+
+This section applies when `--agent copilot` is selected (see
+[Agent selection](#agent-selection)); for OpenCode, see
+[OpenCode config and instructions](#opencode-config-and-instructions) below.
 
 Copilot CLI stores its config, remembered permission approvals, and
 session/chat history together under `$HOME/.copilot`. That directory is
@@ -313,6 +341,28 @@ then on, that volume owns its `config.json`: approvals and other
 config changes made from inside the container persist across sessions,
 and later edits to the host file aren't re-synced (matching how the rest
 of `~/.copilot` behaves).
+
+## OpenCode config and instructions
+
+This section applies when `--agent opencode` is selected (the default; see
+[Agent selection](#agent-selection)).
+
+OpenCode stores its config, session state, and data under `$HOME/.config/opencode`
+and `$HOME/.local/share/opencode` (or similar XDG paths — see `opencode debug paths`).
+Those directories live in the persistent home volume, so they're shared by
+runs using the same volume.
+
+Two files are the exception, following the same pattern as Copilot CLI
+above: if `$HOME/.config/opencode/opencode.json` (or `.jsonc`) and/or
+`$HOME/.config/opencode/AGENTS.md` already exist on the **host**, the
+container picks them up instead of starting blank. If a file doesn't exist
+on the host, it's just absent inside the container too (no fallback).
+
+`AGENTS.md` is bind-mounted read-only at the same path — edit it on the
+host if you want to change it. `opencode.json(c)` is seeded into the
+writable volume on first use (same reasoning as Copilot's `config.json`):
+OpenCode writes to it at runtime, so later changes made from inside the
+container persist across sessions, and later host edits aren't re-synced.
 
 ## Git configuration
 
@@ -396,7 +446,8 @@ otherwise. If neither exists, start a Hunk window on the host first.
 
 Built from `ubuntu:24.04`, the image includes:
 
-- GitHub Copilot CLI (pinned version, see below)
+- GitHub Copilot CLI and OpenCode (both pinned versions, see below) —
+  select which one runs with `--agent` (see [Agent selection](#agent-selection))
 - `git`, `gh` (GitHub CLI), `glab` (GitLab CLI)
 - `asdf`, for provisioning per-project language/tool versions (Node, Go,
   Java, Python, Terraform/OpenTofu, ...) on demand — see
@@ -408,9 +459,9 @@ Built from `ubuntu:24.04`, the image includes:
 - `hunk` (CLI client only — see [Hunk integration](#hunk-integration))
 - `openssh-server`, used to accept the launcher's per-run SSH session (see
   [What the launcher does](#what-the-launcher-does) above) — the entrypoint aligns the runtime
-  user's UID/GID and seeds Copilot config, then hands off to sshd as the
-  container's foreground process; `copilot` itself runs inside that SSH
-  session, not the entrypoint
+  user's UID/GID and seeds the selected agent's config, then hands off to
+  sshd as the container's foreground process; the agent CLI itself runs
+  inside that SSH session, not the entrypoint
 
 This list is expected to grow — add packages to `Containerfile` as needed.
 
@@ -423,9 +474,9 @@ GPG-signed, mirrored, and get security updates automatically. `gh` is
 installed from its own signed apt repository (maintainer's GPG key + sources
 file), rather than piping an install script to `bash`.
 
-Tools that need an exact pinned version — Copilot CLI, Hunk, `mado` and
-`asdf` — are installed from their official upstream release tarballs,
-each verified against a published checksum, following the same
+Tools that need an exact pinned version — Copilot CLI, OpenCode, Hunk,
+`mado` and `asdf` — are installed from their official upstream release
+tarballs, each verified against a published checksum, following the same
 download-verify-extract-install pattern. This keeps every pinned tool's
 install on one consistent, auditable pattern instead of a mix of apt repos
 and npm.
@@ -472,7 +523,8 @@ podman build --build-arg COPILOT_CLI_VERSION=X.Y.Z -t copilot-container .
 
 Once you've verified the new version works well, update the corresponding
 default in `Containerfile`. The pinned tools and their `ARG` names are:
-`COPILOT_CLI_VERSION`, `HUNK_VERSION`, `MADO_VERSION`, and `ASDF_VERSION`.
+`COPILOT_CLI_VERSION`, `OPENCODE_VERSION`, `HUNK_VERSION`, `MADO_VERSION`,
+and `ASDF_VERSION`.
 The Ubuntu base image is pinned by digest and should be
 refreshed deliberately when updating the base OS.
 
@@ -503,11 +555,9 @@ to use the entrypoint diagnostics and keep-alive behavior.
 
 ## Known limitations / not yet implemented
 
-- **Keyring/keychain forwarding** is missing. Copilot authentication requires
+- **Keyring/keychain forwarding** is missing. Agent authentication requires
   an authenticated github-cli session on the host or storing the token in plain
   text on the attached volume inside the container.
-- **Docker support has NOT been tested.** Everything has been built/run with
-  Podman on macOS/arm64 and Linux so far.
 - **Windows is not a supported host platform.**
 
 ## Licensing

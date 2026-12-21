@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# copilot-container - smoothly run copilot in a container with personal,
-# cross-project preferences.
+# copilot-container - smoothly run Copilot CLI or OpenCode in a container
+# with personal, cross-project preferences.
 #
-# Launches the GitHub Copilot CLI inside a container with the configured
+# Launches the selected agent CLI inside a container with the configured
 # environment and mounts, per-project persistent state, and SSH-based
 # forwarding for SSH/GPG agents and Hunk.
 #
 # Usage:
-#   copilot-container [-m <path> ...] [options] [-- <copilot CLI args...>]
+#   copilot-container [-m <path> ...] [options] [-- <agent CLI args...>]
 #
 # Options:
 #   -m, --mount <host_path>[:<container_path>]
@@ -23,6 +23,8 @@
 #                            is the container's working directory, and its
 #                            path determines the default state volume.
 #   -i, --image <name>       Container image to run (default: copilot-container)
+#   --agent <copilot|opencode>
+#                            Agent CLI to run in the container (default: opencode).
 #   --state-volume <name>    Use this named volume for persistent home state.
 #                            Defaults to a name derived from the first mount.
 #   -e, --engine <podman|docker>
@@ -45,8 +47,8 @@
 #                            inspection after exit or startup failure.
 #   -h, --help               Show this help and exit
 #
-# Any arguments after `--` are forwarded verbatim to the `copilot` CLI
-# inside the container (e.g. --model, permission flags, etc.).
+# Any arguments after `--` are forwarded verbatim to the selected agent's
+# CLI inside the container (e.g. --model, permission flags, etc.).
 #
 # Environment:
 #   GH_TOKEN / GITHUB_TOKEN   Passed into the container if set on the host.
@@ -55,6 +57,7 @@
 #   HUNK_MCP_PORT             Passed into the container with --hunk-agent if set.
 #   COPILOT_CONTAINER_ENGINE  Force engine selection (podman|docker).
 #   COPILOT_CONTAINER_IMAGE   Default image name/tag to run.
+#   COPILOT_CONTAINER_AGENT   Default agent to run (copilot|opencode).
 
 set -euo pipefail
 
@@ -136,6 +139,7 @@ wait_for_ssh_ready() {
 }
 
 IMAGE="${COPILOT_CONTAINER_IMAGE:-copilot-container}"
+AGENT="${COPILOT_CONTAINER_AGENT:-opencode}"
 STATE_VOLUME=""
 GITCONFIG_PATH="${HOME}/.gitconfig"
 GPG_AGENT=0
@@ -182,6 +186,18 @@ while [ $# -gt 0 ]; do
         -i|--image)
             require_option_value "$1" "${2:-}"
             IMAGE="$2"
+            shift 2
+            ;;
+        --agent)
+            require_option_value "$1" "${2:-}"
+            case "$2" in
+                copilot|opencode) ;;
+                *)
+                    echo "error: --agent must be copilot or opencode: $2" >&2
+                    exit 2
+                    ;;
+            esac
+            AGENT="$2"
             shift 2
             ;;
         --state-volume)
@@ -246,6 +262,14 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+case "${AGENT}" in
+    copilot|opencode) ;;
+    *)
+        echo "error: COPILOT_CONTAINER_AGENT must be copilot or opencode: ${AGENT}" >&2
+        exit 2
+        ;;
+esac
 
 if [ "${#MOUNT_ARGS[@]}" -eq 0 ]; then
     MOUNT_ARGS=("${PWD}")
@@ -423,14 +447,37 @@ fi
 # from inside the container persist across sessions (they'd otherwise fail
 # with "permission denied" against a read-only bind mount).
 COPILOT_FLAGS=()
-if [ -f "${HOME}/.copilot/config.json" ]; then
-    COPILOT_FLAGS+=(-v "${HOME}/.copilot/config.json:/home/copilot/.copilot-config-seed.json:ro")
-fi
-if [ -f "${HOME}/.copilot/copilot-instructions.md" ]; then
-    COPILOT_FLAGS+=(-v "${HOME}/.copilot/copilot-instructions.md:/home/copilot/.copilot/copilot-instructions.md:ro")
+if [ "${AGENT}" = "copilot" ]; then
+    if [ -f "${HOME}/.copilot/config.json" ]; then
+        COPILOT_FLAGS+=(-v "${HOME}/.copilot/config.json:/home/copilot/.copilot-config-seed.json:ro")
+    fi
+    if [ -f "${HOME}/.copilot/copilot-instructions.md" ]; then
+        COPILOT_FLAGS+=(-v "${HOME}/.copilot/copilot-instructions.md:/home/copilot/.copilot/copilot-instructions.md:ro")
+    fi
 fi
 if [ -d "${HOME}/.agents/skills" ]; then
     COPILOT_FLAGS+=(-v "${HOME}/.agents/skills:/home/copilot/.agents/skills:ro")
+fi
+
+# --- Host OpenCode config/instructions -----------------------------------
+# Same approach as the Copilot block above: opencode.json(c) is seeded
+# (OpenCode writes to it at runtime, e.g. for remembered settings), while
+# AGENTS.md is bind-mounted read-only since it's only ever edited on the
+# host.
+OPENCODE_FLAGS=()
+if [ "${AGENT}" = "opencode" ]; then
+    opencode_config_seed=""
+    if [ -f "${HOME}/.config/opencode/opencode.json" ]; then
+        opencode_config_seed="${HOME}/.config/opencode/opencode.json"
+    elif [ -f "${HOME}/.config/opencode/opencode.jsonc" ]; then
+        opencode_config_seed="${HOME}/.config/opencode/opencode.jsonc"
+    fi
+    if [ -n "${opencode_config_seed}" ]; then
+        OPENCODE_FLAGS+=(-v "${opencode_config_seed}:/home/copilot/.opencode-config-seed.json:ro")
+    fi
+    if [ -f "${HOME}/.config/opencode/AGENTS.md" ]; then
+        OPENCODE_FLAGS+=(-v "${HOME}/.config/opencode/AGENTS.md:/home/copilot/.config/opencode/AGENTS.md:ro")
+    fi
 fi
 
 # --- Assemble run flags ------------------------------------------------
@@ -479,6 +526,7 @@ CREATE_FLAGS=(
     -v "${VOLUME_NAME}:/home/copilot:z"
     "${GIT_FLAGS[@]}"
     "${COPILOT_FLAGS[@]}"
+    "${OPENCODE_FLAGS[@]}"
     "${GPG_FLAGS[@]}"
     "${SSH_FLAGS[@]}"
     "${HUNK_FLAGS[@]}"
@@ -526,6 +574,7 @@ if [ -t 2 ] && [ -n "${TERM:-}" ] && [ "${TERM}" != "dumb" ] && [ -z "${NO_COLOR
 fi
 echo "copilot-container: startup configuration:" >&2
 printf '  Engine: %q\n  Image: %q\n' "${ENGINE}" "${IMAGE}" >&2
+printf '  Agent: %q\n' "${AGENT}" >&2
 printf '  Working directory: %q\n' "${PRIMARY_CONTAINER_PATH}" >&2
 printf '  State volume: %q -> /home/copilot\n' "${VOLUME_NAME}" >&2
 echo "  Project mounts:" >&2
@@ -537,7 +586,7 @@ for ((i = 0; i < ${#HOST_PATHS[@]}; i++)); do
     fi
     printf '    %s  %q -> %q\n' "${mount_label}" "${HOST_PATHS[i]}" "${CONTAINER_PATHS[i]}" >&2
 done
-additional_mounts=("${GIT_FLAGS[@]}" "${COPILOT_FLAGS[@]}" "${GPG_FLAGS[@]}" "${SSH_FLAGS[@]}" "${HUNK_FLAGS[@]}")
+additional_mounts=("${GIT_FLAGS[@]}" "${COPILOT_FLAGS[@]}" "${OPENCODE_FLAGS[@]}" "${GPG_FLAGS[@]}" "${SSH_FLAGS[@]}" "${HUNK_FLAGS[@]}")
 if [ "${#additional_mounts[@]}" -gt 0 ]; then
     echo "  Additional mounts (engine volume syntax):" >&2
     for ((i = 1; i < ${#additional_mounts[@]}; i += 2)); do
@@ -557,7 +606,7 @@ if [ "${summary_color}" -eq 1 ]; then
     printf '\033[0m' >&2
 fi
 if [ -t 0 ] && [ -t 2 ]; then
-    printf 'Press Enter to start Copilot (Ctrl-C to cancel)... ' >&2
+    printf 'Press Enter to start %s (Ctrl-C to cancel)... ' "${AGENT}" >&2
     IFS= read -r || exit 1
 fi
 
@@ -659,7 +708,7 @@ for kv in "${REMOTE_ENV_VARS[@]+"${REMOTE_ENV_VARS[@]}"}"; do
     value="${kv#*=}"
     remote_cmd+=" && export ${name}=$(printf '%q' "${value}")"
 done
-remote_cmd+=" && exec copilot"
+remote_cmd+=" && exec ${AGENT}"
 for arg in "${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}"; do
     remote_cmd+=" $(printf '%q' "${arg}")"
 done
