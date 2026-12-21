@@ -481,9 +481,13 @@ if [ "${AGENT}" = "opencode" ]; then
 fi
 
 # --- Assemble run flags ------------------------------------------------
-volume_hash="$(printf '%s' "${VOLUME_NAME}" | shasum -a 256 2>/dev/null | cut -d' ' -f1 || \
-               printf '%s' "${VOLUME_NAME}" | sha256sum | cut -d' ' -f1)"
-CONTAINER_NAME="jailr-${volume_hash}"
+# Mirrors VOLUME_NAME's derivation so the container name stays readable and
+# traceable back to its volume, instead of an opaque re-hash of it.
+if [ -n "${STATE_VOLUME}" ]; then
+    CONTAINER_NAME="jailr-${STATE_VOLUME}"
+else
+    CONTAINER_NAME="jailr-${project_slug}-${path_hash}"
+fi
 BRIDGE_TMP="$(mktemp -d)"
 CONTAINER_ID=""
 STARTUP_COMPLETE=0
@@ -521,6 +525,8 @@ generate_bridge_credentials
 
 CREATE_FLAGS=(
     --name "${CONTAINER_NAME}"
+    --label "io.jailr.volume=${VOLUME_NAME}"
+    --label "io.jailr.project=${PRIMARY_HOST_PATH}"
     -p "127.0.0.1::2222"
     "${BIND_FLAGS[@]}"
     -v "${VOLUME_NAME}:/home/copilot:z"
