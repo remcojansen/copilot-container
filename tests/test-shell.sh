@@ -133,7 +133,7 @@ printf '%s\n' \
 chmod 755 "${FAKE_BIN}/ssh"
 
 assert_output_contains "no host Hunk runtime state was found" \
-    env HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" PATH="${FAKE_BIN}:${PATH}" \
+    env -u XDG_RUNTIME_DIR HOME="${TEST_DIR}/home" CAPTURE="${CAPTURE}" SSH_CAPTURE="${SSH_CAPTURE}" PATH="${FAKE_BIN}:${PATH}" \
     "${LAUNCHER}" -m "${PROJECT}" --hunk-agent
 pass "--hunk-agent fails when host Hunk runtime state is missing"
 
@@ -314,7 +314,7 @@ rm -f "${SSH_CAPTURE}" "${CAPTURE}"
 # Test --hunk-agent mounts Hunk's runtime state and exports broker settings
 mkdir -p "${TEST_DIR}/home/.hunk/hunk-mcp/security-v1"
 
-env HOME="${TEST_DIR}/home" HUNK_MCP_PORT=56789 CAPTURE="${CAPTURE}" \
+env -u XDG_RUNTIME_DIR HOME="${TEST_DIR}/home" HUNK_MCP_PORT=56789 CAPTURE="${CAPTURE}" \
     SSH_CAPTURE="${SSH_CAPTURE}" PATH="${FAKE_BIN}:${PATH}" \
     "${LAUNCHER}" -m "${PROJECT}" --hunk-agent >/dev/null 2>"${SUMMARY}"
 
