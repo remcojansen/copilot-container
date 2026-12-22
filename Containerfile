@@ -54,14 +54,22 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
 # are deliberately not installed here: they're provisioned per-project via
 # asdf (see below and lib/asdf-provision.sh), so each project pins
 # exactly the versions it needs instead of sharing one global version baked
-# into the image. EXTRA_APT_PACKAGES is appended last so custom packages
-# install in this same pass.
+# into the image. The build-essential/lib*-dev packages below are an
+# exception: asdf plugins such as python and ruby compile their runtimes
+# from source (via pyenv's python-build), so a C toolchain and its common
+# dependencies need to be present for those installs to succeed at all.
+# EXTRA_APT_PACKAGES is appended last so custom packages install in this
+# same pass.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git make sed gawk grep ripgrep \
         unzip xz-utils tar less nano vim \
         jq shellcheck \
         glab openssh-server \
         gh \
+        build-essential llvm wget \
+        libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
+        libncursesw5-dev tk-dev libxml2-dev libxmlsec1-dev libffi-dev \
+        liblzma-dev \
         ${EXTRA_APT_PACKAGES} \
     && rm -rf /var/lib/apt/lists/*
 
