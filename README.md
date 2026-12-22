@@ -498,6 +498,10 @@ Built from `ubuntu:24.04`, the image includes:
 - Common Unix utilities: `make`, `sed`, `gawk`, `grep`, `ripgrep` (`rg`),
   `vim`, `tar`, `jq`
 - `shellcheck`
+- A C build toolchain (`build-essential`, `llvm`, and the usual CPython
+  build dependencies) — several asdf plugins (e.g. Python, Ruby) compile
+  their runtimes from source, so this is needed for those installs to
+  succeed at all, even though the runtimes themselves aren't baked in
 - `mado` (markdownlint-compatible Markdown linter)
 - `hunk` (CLI client only — see [Hunk integration](#hunk-integration))
 - `openssh-server`, used to accept the launcher's per-run SSH session (see
@@ -544,16 +548,6 @@ Packages must be available from Ubuntu's default repos or a repo already
 configured in `Containerfile` (e.g. `gh`'s); a genuinely new third-party
 repo still requires editing `Containerfile` directly, following the `gh`
 block's pattern.
-
-For example, asdf's Python plugin (`python-build`) compiles CPython from
-source, so it needs a compiler and the usual CPython build dependencies,
-none of which are in the base image:
-
-```sh
-make build EXTRA_APT_PACKAGES="build-essential libssl-dev zlib1g-dev \
-    libbz2-dev libreadline-dev libsqlite3-dev libncurses-dev libffi-dev \
-    liblzma-dev tk-dev libxml2-dev libxmlsec1-dev"
-```
 
 ### Updating pinned tool versions
 
