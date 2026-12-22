@@ -442,6 +442,44 @@ The launcher also mounts the host broker runtime state read-only from
 `$XDG_RUNTIME_DIR/hunk-mcp` when available, or `$HOME/.hunk/hunk-mcp`
 otherwise. If neither exists, start a Hunk window on the host first.
 
+### Hunk broker is shared across all projects by default
+
+The Hunk broker is a single daemon per host: by default, every project has
+one daemon on the same port (47657), holding every live session you have
+open anywhere. `--hunk-agent` mounts and forwards credentials for that same
+daemon into every container, regardless of which project the container was
+launched for. In practice this means a container running `--hunk-agent` for
+one project can list, read the diff of, navigate, comment on, or clear
+comments from **any other live Hunk session on the host**, including ones
+for unrelated or confidential projects you happen to have open in another
+terminal — not just the repo you mounted into that container. This isn't
+limited to UI control: `hunk session review --include-patch` returns full
+diff content, so the exposure includes code, not only session metadata.
+
+If you only ever have one project's Hunk session open at a time, this has
+no practical effect. If you keep multiple projects' Hunk sessions open
+concurrently (e.g. one per worktree, per the
+[concurrent sessions](#concurrent-sessions-via-git-worktrees) workflow
+above), give each project its own broker by setting `HUNK_MCP_PORT` to a
+different value per project, on **both** the host Hunk invocation and the
+matching `jailr --hunk-agent` launch:
+
+```sh
+# Project A, host terminal:
+HUNK_MCP_PORT=48100 hunk diff
+HUNK_MCP_PORT=48100 jailr -m /path/to/project-a --hunk-agent
+
+# Project B, different port — separate daemon, separate session list:
+HUNK_MCP_PORT=48101 hunk diff
+HUNK_MCP_PORT=48101 jailr -m /path/to/project-b --hunk-agent
+```
+
+Each port spins up its own daemon process with its own private session
+list, so a container forwarding port 48100 has no visibility into sessions
+registered on 48101 — real isolation, not just convention. You have to pick
+and reuse a distinct port per project yourself; the launcher does not
+assign or remember one for you.
+
 ## Container image contents
 
 Built from `ubuntu:24.04`, the image includes:
