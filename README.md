@@ -1,7 +1,8 @@
 # jailr
 
 Run [OpenCode](https://opencode.ai/) or
-[GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a container, smoothly. This project
+[GitHub Copilot CLI](https://github.com/github/copilot-cli) inside a
+container, smoothly. This project
 provides a container image with both agent CLIs, common utilities, and asdf
 for installing project-specific tools. The launcher mounts your project(s)
 and forwards your preferred agent CLI flags. It also supports personal
@@ -75,43 +76,45 @@ build`.
 
 1. Detects your container engine — **Podman first, Docker as fallback** (see
    [Engine selection](#engine-selection) below).
-2. Bind-mounts each `--mount`/`-m` or `--mount-ro` path into the container at the same
-   absolute path as on the host (unless you give an explicit
-   `host:container` mapping). The first mount of either kind is the primary project:
-   the container's working directory, and the source for the default state
-   volume name.
-3. Creates/reuses a named volume mounted at the container user's home
+1. Bind-mounts each `--mount`/`-m` or `--mount-ro` path into the container
+   at the same absolute path as on the host (unless you give an explicit
+   `host:container` mapping). The first mount of either kind is the
+   primary project: the container's working directory, and the source
+   for the default state volume name.
+1. Creates/reuses a named volume mounted at the container user's home
    directory, so agent config, permission approvals, and session/history
    state persist across runs. Its name is derived from the first mount by
    default; `--state-volume` selects a name explicitly.
-4. If `~/.gitconfig` exists on the host, bind-mounts it read-only into the
+1. If `~/.gitconfig` exists on the host, bind-mounts it read-only into the
    container (see [Git configuration](#git-configuration) below).
-5. If the selected agent's config file exists on the host
+1. If the selected agent's config file exists on the host
    (`~/.copilot/config.json` or `~/.config/opencode/opencode.json(c)`),
    seeds it into the container on the first run with a given state volume.
-6. If the selected agent's instructions file exists on the host
+1. If the selected agent's instructions file exists on the host
    (`~/.copilot/copilot-instructions.md` or `~/.config/opencode/AGENTS.md`),
    bind-mounts it read-only into the container. Host `~/.agents/skills` is
-   also mounted read-only when present (see [Copilot config and instructions](#copilot-config-and-instructions)
-   / [OpenCode config and instructions](#opencode-config-and-instructions) below).
-7. Passes `GH_TOKEN`/`GITHUB_TOKEN` from your host shell into the remote
+   also mounted read-only when present (see
+   [Copilot config and instructions](#copilot-config-and-instructions) /
+   [OpenCode config and instructions](#opencode-config-and-instructions)
+   below).
+1. Passes `GH_TOKEN`/`GITHUB_TOKEN` from your host shell into the remote
    agent invocation for that run only (nothing is written to the image
    or the persistent volume). Falls back to `gh auth token` if `GH_TOKEN`
    is unset but `gh` is authenticated.
-8. Forwards `TERM_PROGRAM`/`TERM_PROGRAM_VERSION` from your host shell so
+1. Forwards `TERM_PROGRAM`/`TERM_PROGRAM_VERSION` from your host shell so
    Copilot CLI's hyperlink support detection still recognizes terminals
    like Ghostty, iTerm2, WezTerm, or VS Code inside the SSH session —
    otherwise links render styled but aren't clickable.
-9. With `--hunk-agent`, mounts Hunk's host runtime state read-only and
+1. With `--hunk-agent`, mounts Hunk's host runtime state read-only and
    forwards its loopback-only broker over SSH so tools inside the container
    can control host-side Hunk sessions.
-10. Starts the container **detached**, then connects in over a narrowly-scoped,
-   loopback-only SSH session (fresh single-use keypair, torn down with the
-   container) to run the selected agent CLI (`copilot` or `opencode`, see
-   [Agent selection](#agent-selection)) as the aligned runtime user,
-   forwarding any args you passed after `--`. This SSH bridge is also what
-   [agent forwarding](#agent-forwarding-gpg--ssh) and Hunk's broker
-   ([Hunk integration](#hunk-integration)) piggyback on.
+1. Starts the container **detached**, then connects in over a
+   narrowly-scoped, loopback-only SSH session (fresh single-use keypair,
+   torn down with the container) to run the selected agent CLI (`copilot`
+   or `opencode`, see [Agent selection](#agent-selection)) as the aligned
+   runtime user, forwarding any args you passed after `--`. This SSH
+   bridge is also what [agent forwarding](#agent-forwarding-gpg--ssh) and
+   Hunk's broker ([Hunk integration](#hunk-integration)) piggyback on.
 
 Before starting the container, the launcher prints the selected engine, image,
 agent, working directory, state volume, project and additional mounts, and
@@ -123,7 +126,7 @@ to continue or Ctrl-C to cancel. Non-interactive runs do not pause.
 
 ### Options
 
-```
+```text
 jailr [-m <path> ...] [options] [-- <agent CLI args...>]
 
   -m, --mount <host_path>[:<container_path>]
@@ -153,7 +156,8 @@ jailr [-m <path> ...] [options] [-- <agent CLI args...>]
   -h, --help                    Show help
 ```
 
-Example with multiple mounted projects, custom gitconfig, GPG agent forwarding and additional Copilot CLI flags:
+Example with multiple mounted projects, custom gitconfig, GPG agent
+forwarding and additional Copilot CLI flags:
 
 ```sh
 jailr \
@@ -166,8 +170,9 @@ jailr \
   --model claude-sonnet-5
 ```
 
-`/path/to/your/first-project` is the primary project (container's working directory, and
-the one used to name the persistent state volume unless `--state-volume` is set).
+`/path/to/your/first-project` is the primary project (container's working
+directory, and the one used to name the persistent state volume unless
+`--state-volume` is set).
 
 ### Agent selection
 
@@ -295,11 +300,11 @@ write access to the project directory. If a missing version is `latest` or
 
 | Variable | Purpose |
 |---|---|
-| `GH_TOKEN` / `GITHUB_TOKEN` | Forwarded into the container for the run (falls back to `gh auth token` if unset) |
-| `HUNK_MCP_PORT` | Forwarded into the container with `--hunk-agent` if set |
+| `GH_TOKEN` / `GITHUB_TOKEN` | Forwarded; falls back to `gh auth token` |
+| `HUNK_MCP_PORT` | Forwarded with `--hunk-agent` if set |
 | `JAILR_ENGINE` | Force `podman` or `docker` |
 | `JAILR_IMAGE`  | Default image name/tag to run |
-| `JAILR_AGENT`  | Default agent to run: `copilot` or `opencode` (default: `opencode`) |
+| `JAILR_AGENT`  | Default agent: `copilot` or `opencode` (default `opencode`) |
 
 ### Engine selection
 
@@ -423,9 +428,9 @@ To use it:
 
 1. On the host, open a review: `hunk diff` (or `hunk show`, etc.) from the
    same repo root you're mounting into the container via `--mount`.
-2. Start Copilot with `--hunk-agent`:
+1. Start Copilot with `--hunk-agent`:
    `jailr -m /path/to/repo --hunk-agent`.
-3. Ask Copilot to review the live session (e.g. "review the Hunk session
+1. Ask Copilot to review the live session (e.g. "review the Hunk session
    for this repo") — it will use `hunk session ...` commands to
    navigate/comment, as described in
    [Hunk's agent workflow docs](https://github.com/modem-dev/hunk/blob/main/docs/agent-workflows.md).
@@ -496,10 +501,10 @@ Built from `ubuntu:24.04`, the image includes:
 - `mado` (markdownlint-compatible Markdown linter)
 - `hunk` (CLI client only — see [Hunk integration](#hunk-integration))
 - `openssh-server`, used to accept the launcher's per-run SSH session (see
-  [What the launcher does](#what-the-launcher-does) above) — the entrypoint aligns the runtime
-  user's UID/GID and seeds the selected agent's config, then hands off to
-  sshd as the container's foreground process; the agent CLI itself runs
-  inside that SSH session, not the entrypoint
+  [What the launcher does](#what-the-launcher-does) above) — the entrypoint
+  aligns the runtime user's UID/GID and seeds the selected agent's config,
+  then hands off to sshd as the container's foreground process; the agent
+  CLI itself runs inside that SSH session, not the entrypoint
 
 This list is expected to grow — add packages to `Containerfile` as needed.
 
